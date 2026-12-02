@@ -1,0 +1,61 @@
+/*
+ * Craft-style look — pass 1: base tokens.
+ * Overrides AFFiNE's theme variables only; no AFFiNE file is edited except
+ * the one import line in ../index.ts, so upstream updates rarely conflict.
+ * Loaded after @toeverything/theme/style.css, so these values win.
+ */
+
+/* Shared by light and dark: type, spacing, shape */
+:root,
+[data-theme='light'],
+[data-theme='dark'] {
+  /* System font first: San Francisco on Apple, Segoe on Windows — calm and native */
+  --affine-font-family: -apple-system, BlinkMacSystemFont, 'Inter',
+    'Segoe UI', 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Noto Color Emoji';
+
+  /* Slightly larger, airier reading text */
+  --affine-font-base: 16px;
+  --affine-line-height: calc(1em + 10px);
+  --affine-paragraph-space: 10px;
+
+  /* Bolder, clearer heading steps */
+  --affine-font-h-1: 32px;
+  --affine-font-h-2: 26px;
+  --affine-font-h-3: 21px;
+
+  /* Narrower reading column, like a printed page */
+  --affine-editor-width: 820px;
+
+  /* Rounder corners everywhere popovers and cards use them */
+  --affine-popover-radius: 14px;
+  --craft-radius-card: 14px;
+  --craft-radius-block: 8px;
+}
+
+/* Light: warm off-white chrome around a white page, soft layered shadows */
+[data-theme='light'] {
+  --affine-background-secondary-color: #f6f6f4;
+  --affine-v2-layer-background-secondary: #f6f6f4;
+  --affine-border-color: rgba(0, 0, 0, 0.07);
+  --affine-hover-color: rgba(0, 0, 0, 0.035);
+  --affine-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04),
+    0 2px 8px rgba(0, 0, 0, 0.04);
+  --affine-shadow-2: 0 1px 3px rgba(0, 0, 0, 0.05),
+    0 8px 24px rgba(0, 0, 0, 0.08);
+  --craft-card-background: #ffffff;
+}
+
+/* Dark: softer black, gentler contrast, same shadow shape */
+[data-theme='dark'] {
+  --affine-background-primary-color: #1c1c1e;
+  --affine-v2-layer-background-primary: #1c1c1e;
+  --affine-background-secondary-color: #151516;
+  --affine-v2-layer-background-secondary: #151516;
+  --affine-border-color: rgba(255, 255, 255, 0.08);
+  --affine-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 2px 8px rgba(0, 0, 0, 0.25);
+  --affine-shadow-2: 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 8px 24px rgba(0, 0, 0, 0.4);
+  --craft-card-background: #262628;
+}
