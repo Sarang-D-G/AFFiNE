@@ -1,0 +1,28 @@
+/*
+ * Craft-style look — pass 4: page header.
+ * A big, confident title with more air above it.
+ * `body` prefix: beats BlockSuite's runtime-injected styles (see cards.css).
+ */
+
+body .doc-title-container {
+  font-size: 42px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  padding-top: 56px;
+  padding-bottom: 28px;
+}
+
+/* When a page icon sits above the title, keep them close together (AFFiNE's rule) */
+body .doc-icon-container + * .doc-title-container {
+  padding-top: 0;
+}
+
+/* Phones: smaller title so long names don't wrap into a wall */
+@media (max-width: 640px) {
+  body .doc-title-container {
+    font-size: 32px;
+    padding-top: 32px;
+    padding-bottom: 20px;
+  }
+}

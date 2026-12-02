@@ -1,0 +1,48 @@
+# Phoenix's fork: weekly check for a new AFFiNE stable release.
+# If there is one, prepares the update on its own branch and opens a pull request
+# into `phoenix` for approval. Never changes `phoenix` by itself.
+name: Phoenix - update from AFFiNE
+
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'AFFiNE release tag (blank = newest stable)'
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    if: github.repository == 'Sarang-D-G/AFFiNE'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: phoenix
+          fetch-depth: 1
+
+      - name: Prepare update
+        id: update
+        run: |
+          git config user.name "phoenix"
+          git config user.email "phoenix@users.noreply.github.com"
+          bash .github/phoenix/update-from-affine.sh "${{ inputs.tag }}"
+
+      - name: Open pull request
+        if: steps.update.outputs.up_to_date != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.update.outputs.tag }}
+          PROBLEMS: ${{ steps.update.outputs.problems }}
+        run: |
+          branch="affine-update/$TAG"
+          git push --force origin "HEAD:refs/heads/$branch"
+          title="Update to AFFiNE $TAG"
+          [ "$PROBLEMS" != "0" ] && title="$title - $PROBLEMS check(s) need attention"
+          gh pr view "$branch" >/dev/null 2>&1 ||
+            gh pr create --base phoenix --head "$branch" --title "$title" --body-file phoenix-update-report.md

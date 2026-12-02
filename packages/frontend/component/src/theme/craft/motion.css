@@ -1,0 +1,31 @@
+/*
+ * Craft-style look — pass 6: motion.
+ * Pages fade gently in as they open; everything holds still for people who
+ * have turned on "reduce motion" on their device.
+ */
+
+@keyframes craft-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body .doc-title-container {
+  animation: craft-page-in 0.28s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .doc-title-container,
+  body .affine-embed-linked-doc-block,
+  body .affine-bookmark-card,
+  body .affine-attachment-card {
+    animation: none;
+    transition: none;
+    transform: none !important;
+  }
+}

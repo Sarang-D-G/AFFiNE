@@ -1,0 +1,56 @@
+/*
+ * Craft-style look — pass 3: blocks.
+ * Headings, quotes, callouts, code and dividers inside pages.
+ * `body` prefix: beats BlockSuite's runtime-injected styles (see cards.css).
+ */
+
+/* Headings: bolder, tighter, a touch more space above so sections read as sections */
+body affine-paragraph .h1,
+body affine-paragraph .h2,
+body affine-paragraph .h3 {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+body affine-paragraph .h1 {
+  margin-top: 26px;
+}
+body affine-paragraph .h2 {
+  margin-top: 22px;
+}
+
+/* Hover/select highlight on a block follows a rounder shape */
+body .affine-paragraph-block-container {
+  border-radius: var(--craft-radius-block);
+}
+
+/* Quote: thicker accent bar, slightly larger text — a pull-quote, not a footnote */
+body affine-paragraph .quote {
+  font-size: 1.06em;
+  padding-left: 18px;
+}
+body affine-paragraph .quote::after {
+  width: 3px;
+  background: var(--affine-primary-color);
+  opacity: 0.55;
+}
+
+/* Callout: a soft rounded panel with more padding */
+body affine-callout > div:first-child {
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+/* Code: rounder box with a hairline edge */
+body .affine-code-block-container {
+  border-radius: 12px;
+  border: 1px solid var(--affine-border-color);
+}
+
+/* Divider: lighter line with more air around it */
+body .affine-divider-block-container hr {
+  border-top-color: var(--affine-border-color);
+}
+body .affine-divider-block-container {
+  padding-top: 22px;
+  padding-bottom: 22px;
+}

@@ -1,0 +1,7 @@
+/* Craft-style look: all passes, in order. The only file AFFiNE's code loads. */
+@import './tokens.css';
+@import './cards.css';
+@import './blocks.css';
+@import './page.css';
+@import './sidebar.css';
+@import './motion.css';

@@ -1,0 +1,11 @@
+/*
+ * Craft-style look — pass 5: sidebar.
+ * The open page stands out as a soft rounded pill with stronger text.
+ * AFFiNE's sidebar classes are generated names that change between builds,
+ * so this hooks onto its stable data-* attributes instead.
+ */
+
+[data-testid='app-sidebar'] [data-active='true'] {
+  border-radius: 8px;
+  font-weight: 600;
+}

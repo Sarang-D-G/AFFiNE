@@ -1,0 +1,48 @@
+/*
+ * Craft-style look — pass 2: cards.
+ * Page links, bookmarks and attachments become soft, rounded, lifted cards.
+ * `body` prefix: BlockSuite injects its own <style> tags into <head> at runtime,
+ * after this file, so equal-specificity rules here would lose.
+ * Whiteboard (`.in-canvas`) cards are left as AFFiNE draws them.
+ */
+
+body .affine-embed-linked-doc-block:not(.in-canvas),
+body .affine-bookmark-card:not(.in-canvas),
+body .affine-attachment-card:not(.in-canvas) {
+  border-radius: var(--craft-radius-card);
+  border: 1px solid var(--affine-border-color);
+  background: var(--craft-card-background);
+  box-shadow: var(--affine-shadow-1);
+  transition:
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+body .affine-embed-linked-doc-block:not(.in-canvas):hover,
+body .affine-bookmark-card:not(.in-canvas):hover,
+body .affine-attachment-card:not(.in-canvas):hover {
+  box-shadow: var(--affine-shadow-2);
+  transform: translateY(-1px);
+}
+
+/* More breathing room inside a page card */
+body .affine-embed-linked-doc-block:not(.in-canvas) .affine-embed-linked-doc-content {
+  padding: 14px 16px;
+}
+
+/* Card title: same size, stronger weight, tighter letters — reads as a page, not a link */
+body .affine-embed-linked-doc-block:not(.in-canvas) .affine-embed-linked-doc-content-title-text {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* Cover image inside a card gets its own rounded corners */
+body .affine-embed-linked-doc-block:not(.in-canvas) .affine-embed-linked-doc-banner {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* A page embedded in full (synced doc) gets the same soft frame */
+body .affine-embed-synced-doc-container:not(.in-canvas) {
+  border-radius: var(--craft-radius-card);
+}
