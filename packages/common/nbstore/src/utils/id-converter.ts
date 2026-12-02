@@ -5,7 +5,8 @@ import {
   type Map as YMap,
 } from 'yjs';
 
-export type IdConverter = ReturnType<typeof createIdConverter>;
+type PromiseResult<T> = T extends Promise<infer R> ? R : never;
+export type IdConverter = PromiseResult<ReturnType<typeof getIdConverter>>;
 
 export async function getIdConverter(
   storage: {
@@ -13,8 +14,8 @@ export async function getIdConverter(
   },
   spaceId: string
 ) {
-  const oldIdToNewId = new Map([[spaceId, spaceId]]);
-  const newIdToOldId = new Map([[spaceId, spaceId]]);
+  const oldIdToNewId = { [spaceId]: spaceId };
+  const newIdToOldId = { [spaceId]: spaceId };
 
   const rootDocBuffer = await storage.getDocBuffer(spaceId);
   if (rootDocBuffer) {
@@ -36,20 +37,12 @@ export async function getIdConverter(
     for (const pageId of normalizedDocIds ?? []) {
       const subdoc = spaces?.get(pageId);
       if (subdoc && subdoc instanceof YDoc) {
-        oldIdToNewId.set(subdoc.guid, pageId);
-        newIdToOldId.set(pageId, subdoc.guid);
+        oldIdToNewId[subdoc.guid] = pageId;
+        newIdToOldId[pageId] = subdoc.guid;
       }
     }
   }
 
-  return createIdConverter(spaceId, oldIdToNewId, newIdToOldId);
-}
-
-export function createIdConverter(
-  spaceId: string,
-  oldIds: ReadonlyMap<string, string> = new Map(),
-  newIds: ReadonlyMap<string, string> = new Map()
-) {
   return {
     newIdToOldId(newId: string) {
       if (newId.startsWith(`db$`)) {
@@ -63,7 +56,7 @@ export function createIdConverter(
           (_, p1, p2) => `${p1}$${spaceId}$${p2}`
         );
       }
-      return newIds.get(newId) ?? newId;
+      return newIdToOldId[newId] ?? newId;
     },
     oldIdToNewId(oldId: string) {
       // db$${spaceId}$docId -> db$docId
@@ -74,7 +67,7 @@ export function createIdConverter(
       if (oldId.match(new RegExp(`^userdata\\$[\\w-]+\\$${spaceId}\\$`))) {
         return oldId.replace(`$${spaceId}$`, '$');
       }
-      return oldIds.get(oldId) ?? oldId;
+      return oldIdToNewId[oldId] ?? oldId;
     },
   };
 }

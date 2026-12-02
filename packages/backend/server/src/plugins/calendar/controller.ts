@@ -48,14 +48,10 @@ export class CalendarController {
 
     await this.calendar.assertCanLinkProvider(user.id, providerName);
 
-    const canonicalRedirectUri = redirectUri
-      ? this.url.canonicalRedirectUri(redirectUri)
-      : undefined;
-
     const state = await this.oauth.saveOAuthState({
       provider: providerName,
       userId: user.id,
-      redirectUri: canonicalRedirectUri,
+      redirectUri,
     });
 
     const callbackUrl = this.calendar.getCallbackUrl();
@@ -142,9 +138,7 @@ export class CalendarController {
     } catch (error) {
       if (state.redirectUri) {
         const message = this.getCallbackErrorMessage(error);
-        const redirectUrl = this.url.canonicalRedirectUri(state.redirectUri, {
-          error: message,
-        });
+        const redirectUrl = this.buildErrorRedirect(state.redirectUri, message);
         return this.url.safeRedirect(res, redirectUrl);
       }
       throw error;
@@ -155,6 +149,12 @@ export class CalendarController {
     }
 
     return res.status(200).send({ ok: true });
+  }
+
+  private buildErrorRedirect(redirectUri: string, message: string) {
+    const url = new URL(redirectUri, this.url.requestBaseUrl);
+    url.searchParams.set('error', message);
+    return url.toString();
   }
 
   private getCallbackErrorMessage(error: unknown) {

@@ -12,6 +12,7 @@ import {
   LiveData,
   onComplete,
   onStart,
+  smartRetry,
 } from '@toeverything/infra';
 import { map, tap } from 'rxjs';
 
@@ -19,23 +20,15 @@ import type { AuthService } from '../services/auth';
 import type { ServerService } from '../services/server';
 import type { SubscriptionStore } from '../stores/subscription';
 
-export type SubscriptionBilling = NonNullable<
+export type SubscriptionType = NonNullable<
   SubscriptionQuery['currentUser']
->['subscriptionBilling'];
-
-export type SubscriptionType = SubscriptionBilling['subscriptions'][number];
+>['subscriptions'][number];
 
 export class Subscription extends Entity {
   // undefined means no user, null means loading
-  billing$ = new LiveData<SubscriptionBilling | null | undefined>(null);
+  subscription$ = new LiveData<SubscriptionType[] | null | undefined>(null);
   isRevalidating$ = new LiveData(false);
-  error$ = new LiveData<unknown>(null);
-
-  subscription$ = this.billing$.map<SubscriptionType[] | null | undefined>(
-    billing => (billing ? billing.subscriptions : billing)
-  );
-  conflicts$ = this.billing$.map(billing => billing?.conflicts);
-  manageable$ = this.billing$.map(billing => billing?.manageable);
+  error$ = new LiveData<any | null>(null);
 
   pro$ = this.subscription$.map(subscriptions =>
     subscriptions
@@ -79,14 +72,6 @@ export class Subscription extends Entity {
   }
 
   async waitForRevalidation(signal?: AbortSignal) {
-    signal?.throwIfAborted();
-    if (this.isRevalidating$.value) {
-      await this.isRevalidating$.waitFor(
-        isRevalidating => !isRevalidating,
-        signal
-      );
-    }
-    signal?.throwIfAborted();
     this.revalidate();
     await this.isRevalidating$.waitFor(
       isRevalidating => !isRevalidating,
@@ -103,54 +88,65 @@ export class Subscription extends Entity {
       ({ accountId }) => {
         return fromPromise(async signal => {
           if (!accountId) {
-            return undefined;
+            return undefined; // no subscription if no user
           }
 
           const serverConfig =
             await this.serverService.server.features$.waitForNonNull(signal);
 
           if (!serverConfig.payment) {
+            // No payment feature, no subscription
             return {
               userId: accountId,
-              billing: { subscriptions: [], conflicts: [], manageable: [] },
+              subscriptions: [],
             };
           }
-          const data = await this.store.fetchSubscriptionBilling(signal);
-          if (data?.userId !== accountId) {
-            signal.throwIfAborted();
-            this.billing$.next(null);
+          const { userId, subscriptions } =
+            await this.store.fetchSubscriptions(signal);
+          if (userId !== accountId) {
+            // The user has changed, ignore the result
             this.authService.session.revalidate();
-            throw new Error('Subscription billing account changed');
+            await this.authService.session.waitForRevalidation();
+            return null;
           }
-          return data;
+          return {
+            userId: userId,
+            subscriptions: subscriptions,
+          };
         }).pipe(
+          smartRetry(),
           tap(data => {
             if (data) {
-              this.store.setCachedSubscriptionBilling(
+              this.store.setCachedSubscriptions(
                 data.userId,
-                data.billing
+                data.subscriptions
               );
+              this.subscription$.next(data.subscriptions);
+            } else {
+              this.subscription$.next(undefined);
             }
-            this.billing$.next(data?.billing);
           }),
           catchErrorInto(this.error$),
-          onStart(() => {
-            this.error$.next(null);
-            this.isRevalidating$.next(true);
-          }),
+          onStart(() => this.isRevalidating$.next(true)),
           onComplete(() => this.isRevalidating$.next(false))
         );
       },
       ({ accountId }) => {
-        this.billing$.next(
-          accountId
-            ? (this.store.getCachedSubscriptionBilling(accountId) ?? null)
-            : undefined
-        );
-        this.error$.next(null);
+        this.reset();
+        if (!accountId) {
+          this.subscription$.next(null);
+        } else {
+          this.subscription$.next(this.store.getCachedSubscriptions(accountId));
+        }
       }
     )
   );
+
+  reset() {
+    this.subscription$.next(null);
+    this.isRevalidating$.next(false);
+    this.error$.next(null);
+  }
 
   override dispose(): void {
     this.revalidate.unsubscribe();

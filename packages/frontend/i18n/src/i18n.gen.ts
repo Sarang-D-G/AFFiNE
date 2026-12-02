@@ -1236,70 +1236,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.appearanceSettings.menubar.windowBehavior.startMinimized.description"](): string;
     /**
-      * `Open Journal`
-      */
-    ["com.affine.tray.open-journal"](): string;
-    /**
-      * `New Page`
-      */
-    ["com.affine.tray.new-page"](): string;
-    /**
-      * `New Edgeless`
-      */
-    ["com.affine.tray.new-edgeless"](): string;
-    /**
-      * `Meetings are disabled`
-      */
-    ["com.affine.tray.meetings-disabled"](): string;
-    /**
-      * `Required permissions not granted`
-      */
-    ["com.affine.tray.meetings-permissions-missing"](): string;
-    /**
-      * `Start Recording Meeting`
-      */
-    ["com.affine.tray.start-recording"](): string;
-    /**
-      * `System audio (all audio will be recorded)`
-      */
-    ["com.affine.tray.record-system-audio"](): string;
-    /**
-      * `Recording`
-      */
-    ["com.affine.tray.recording"](): string;
-    /**
-      * `Recording ({{appName}})`
-      */
-    ["com.affine.tray.recording-app"](options: {
-        readonly appName: string;
-    }): string;
-    /**
-      * `Stop`
-      */
-    ["com.affine.tray.stop-recording"](): string;
-    /**
-      * `Meetings Settings...`
-      */
-    ["com.affine.tray.meetings-settings"](): string;
-    /**
-      * `Open AFFiNE`
-      */
-    ["com.affine.tray.open-affine"](): string;
-    /**
-      * `Menubar settings...`
-      */
-    ["com.affine.tray.menubar-settings"](): string;
-    /**
-      * `About {{appName}}`
-      */
-    ["com.affine.tray.about"](options: {
-        readonly appName: string;
-    }): string;
-    /**
-      * `Quit AFFiNE Completely...`
-      */
-    ["com.affine.tray.quit"](): string;
-    /**
       * `Theme`
       */
     ["com.affine.appearanceSettings.theme.title"](): string;
@@ -1611,10 +1547,6 @@ export function useAFFiNEI18N(): {
       * `Unable to connect to the server.`
       */
     ["com.affine.auth.sign.add-selfhosted.error"](): string;
-    /**
-      * `This app only connects to servers on your local network over http. Use an https:// address, or the server's local IP address or .local name.`
-      */
-    ["com.affine.auth.sign.add-selfhosted.public-http"](): string;
     /**
       * `Privacy policy`
       */
@@ -2542,14 +2474,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.header.mode-switch.edgeless"](): string;
     /**
-      * `Read only`
-      */
-    ["com.affine.header.readonly-toggle.read-only"](): string;
-    /**
-      * `Editing`
-      */
-    ["com.affine.header.readonly-toggle.editing"](): string;
-    /**
       * `Add tag`
       */
     ["com.affine.header.option.add-tag"](): string;
@@ -2816,14 +2740,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.import.status.success.title"](): string;
     /**
-      * `Some items were skipped or only partly imported:`
-      */
-    ["com.affine.import.status.warning.message"](): string;
-    /**
-      * `Import completed with warnings`
-      */
-    ["com.affine.import.status.warning.title"](): string;
-    /**
       * `Cancel`
       */
     ["com.affine.inviteModal.button.cancel"](): string;
@@ -2870,15 +2786,11 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.journal.updated-today"](): string;
     /**
-      * `No journal for this day`
+      * `No Journal`
       */
     ["com.affine.journal.placeholder.title"](): string;
     /**
-      * `Create one to start writing.`
-      */
-    ["com.affine.journal.placeholder.description"](): string;
-    /**
-      * `Create journal`
+      * `Create Daily Journal`
       */
     ["com.affine.journal.placeholder.create"](): string;
     /**
@@ -3124,14 +3036,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.mobile.setting.about.title"](): string;
     /**
-      * `Log In / Sign Up`
-      */
-    ["com.affine.mobile.setting.account.sign-in"](): string;
-    /**
-      * `Account & Data`
-      */
-    ["com.affine.mobile.setting.account.title"](): string;
-    /**
       * `Font style`
       */
     ["com.affine.mobile.setting.appearance.font"](): string;
@@ -3148,14 +3052,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.mobile.setting.appearance.title"](): string;
     /**
-      * `Experimental features`
-      */
-    ["com.affine.mobile.setting.experimental.features"](): string;
-    /**
-      * `Experimental`
-      */
-    ["com.affine.mobile.setting.experimental.title"](): string;
-    /**
       * `Settings`
       */
     ["com.affine.mobile.setting.header-title"](): string;
@@ -3164,7 +3060,7 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.mobile.setting.others.github"](): string;
     /**
-      * `Discord group`
+      * `Discord Group`
       */
     ["com.affine.mobile.setting.others.discord"](): string;
     /**
@@ -3184,49 +3080,9 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.mobile.setting.others.website"](): string;
     /**
-      * `Delete Account`
+      * `Delete my account`
       */
     ["com.affine.mobile.setting.others.delete-account"](): string;
-    /**
-      * `Danger Zone`
-      */
-    ["com.affine.mobile.setting.danger-zone.title"](): string;
-    /**
-      * `Plans`
-      */
-    ["com.affine.mobile.setting.plans.title"](): string;
-    /**
-      * `Collaborate in Cloud or Self-Hosted.`
-      */
-    ["com.affine.mobile.setting.promo.description"](): string;
-    /**
-      * `AFFiNE for teams`
-      */
-    ["com.affine.mobile.setting.promo.title"](): string;
-    /**
-      * `More cloud storage and advanced features.`
-      */
-    ["com.affine.mobile.setting.subscription.description"](): string;
-    /**
-      * `AFFiNE Pro`
-      */
-    ["com.affine.mobile.setting.subscription.title"](): string;
-    /**
-      * `Invite a friend`
-      */
-    ["com.affine.mobile.setting.support.invite"](): string;
-    /**
-      * `Check out AFFiNE for notes, whiteboards, docs, and AI.`
-      */
-    ["com.affine.mobile.setting.support.invite-message"](): string;
-    /**
-      * `Rate AFFiNE`
-      */
-    ["com.affine.mobile.setting.support.rate"](): string;
-    /**
-      * `Support us`
-      */
-    ["com.affine.mobile.setting.support.title"](): string;
     /**
       * `Want to keep data local?`
       */
@@ -4071,46 +3927,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.payment.billing-setting.subtitle"](): string;
     /**
-      * `{{planName}} billing conflict`
-      */
-    ["com.affine.payment.billing-setting.subscription-conflict"](options: {
-        readonly planName: string;
-    }): string;
-    /**
-      * `More than one billing channel recorded a purchase for this plan. Check your purchases with each provider.`
-      */
-    ["com.affine.payment.billing-setting.subscription-conflict.description"](): string;
-    /**
-      * `Billed monthly`
-      */
-    ["com.affine.payment.billing-setting.subscription-billing.monthly"](): string;
-    /**
-      * `Billed yearly`
-      */
-    ["com.affine.payment.billing-setting.subscription-billing.yearly"](): string;
-    /**
-      * `Couldn’t load subscriptions`
-      */
-    ["com.affine.payment.billing-setting.load-failed"](): string;
-    /**
-      * `Couldn’t refresh subscriptions. Showing the last loaded subscriptions.`
-      */
-    ["com.affine.payment.billing-setting.refresh-failed"](): string;
-    /**
-      * `Retry`
-      */
-    ["com.affine.payment.billing-setting.retry"](): string;
-    /**
-      * `Manage {{planName}} billing`
-      */
-    ["com.affine.payment.billing-setting.subscription-manageable"](options: {
-        readonly planName: string;
-    }): string;
-    /**
-      * `Plan access is currently inactive. Review billing and renewal with the provider.`
-      */
-    ["com.affine.payment.billing-setting.subscription-manageable.description"](): string;
-    /**
       * `Billing`
       */
     ["com.affine.payment.billing-setting.title"](): string;
@@ -4791,18 +4607,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.payment.modal.downgrade.title"](): string;
     /**
-      * `End checkout`
-      */
-    ["com.affine.payment.modal.end-checkout.confirm"](): string;
-    /**
-      * `End your open Stripe checkout before starting a new one for this plan.`
-      */
-    ["com.affine.payment.modal.end-checkout.description"](): string;
-    /**
-      * `End the previous checkout?`
-      */
-    ["com.affine.payment.modal.end-checkout.title"](): string;
-    /**
       * `Cancel`
       */
     ["com.affine.payment.modal.resume.cancel"](): string;
@@ -5438,10 +5242,6 @@ export function useAFFiNEI18N(): {
       * `Delete your account?`
       */
     ["com.affine.setting.account.delete.confirm-title"](): string;
-    /**
-      * `Confirm your email`
-      */
-    ["com.affine.setting.account.delete.email-confirm-title"](): string;
     /**
       * `Please type your email to confirm`
       */
@@ -8566,42 +8366,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.m.explorer.collection.new-dialog-title"](): string;
     /**
-      * `No documents yet`
-      */
-    ["com.affine.m.explorer.empty.docs.title"](): string;
-    /**
-      * `Create your first document to start capturing ideas and organizing knowledge.`
-      */
-    ["com.affine.m.explorer.empty.docs.description"](): string;
-    /**
-      * `New Document`
-      */
-    ["com.affine.m.explorer.empty.docs.action"](): string;
-    /**
-      * `No collections yet`
-      */
-    ["com.affine.m.explorer.empty.collections.title"](): string;
-    /**
-      * `Create a collection to organize related content in one place.`
-      */
-    ["com.affine.m.explorer.empty.collections.description"](): string;
-    /**
-      * `New Collection`
-      */
-    ["com.affine.m.explorer.empty.collections.action"](): string;
-    /**
-      * `No tags yet`
-      */
-    ["com.affine.m.explorer.empty.tags.title"](): string;
-    /**
-      * `Add tags to your documents for easier organization and discovery.`
-      */
-    ["com.affine.m.explorer.empty.tags.description"](): string;
-    /**
-      * `New Tag`
-      */
-    ["com.affine.m.explorer.empty.tags.action"](): string;
-    /**
       * `Rename`
       */
     ["com.affine.m.explorer.doc.rename"](): string;
@@ -9095,29 +8859,9 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.settings.workspace.storage.unused-blobs.delete.warning"](): string;
     /**
-      * `Some blob files could not be deleted. Failed items remain selected.`
-      */
-    ["com.affine.settings.workspace.storage.unused-blobs.delete.failed"](): string;
-    /**
       * `Join Failed`
       */
     ["com.affine.fail-to-join-workspace.title"](): string;
-    /**
-      * `This invitation is for another account`
-      */
-    ["com.affine.invitation.account-mismatch.title"](): string;
-    /**
-      * `You're signed in with an account that wasn't invited. Sign in with the account that received this invitation to continue.`
-      */
-    ["com.affine.invitation.account-mismatch.description"](): string;
-    /**
-      * `Sign in with another account`
-      */
-    ["com.affine.invitation.account-mismatch.switch-account"](): string;
-    /**
-      * `Back to AFFiNE`
-      */
-    ["com.affine.invitation.account-mismatch.back-to-affine"](): string;
     /**
       * `Please contact your workspace owner to add more seats.`
       */
@@ -9735,10 +9479,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.audio.transcribing"](): string;
     /**
-      * `Transcription failed`
-      */
-    ["com.affine.audio.transcription-failed"](): string;
-    /**
       * `Unable to retrieve AI results for others`
       */
     ["com.affine.audio.transcribe.non-owner.confirm.title"](): string;
@@ -10205,12 +9945,6 @@ export function useAFFiNEI18N(): {
         readonly spaceId: string;
     }): string;
     /**
-      * `Permissions for Space {{spaceId}} changed during synchronization.`
-      */
-    ["error.SYNC_PERMISSION_GENERATION_CHANGED"](options: {
-        readonly spaceId: string;
-    }): string;
-    /**
       * `Owner of Space {{spaceId}} not found.`
       */
     ["error.SPACE_OWNER_NOT_FOUND"](options: {
@@ -10242,22 +9976,6 @@ export function useAFFiNEI18N(): {
         action: string;
         docId: string;
     }>): string;
-    /**
-      * `The document update is invalid.`
-      */
-    ["error.DOC_UPDATE_INVALID"](): string;
-    /**
-      * `The document update exceeds the size limit.`
-      */
-    ["error.DOC_UPDATE_TOO_LARGE"](): string;
-    /**
-      * `Workspace synchronization is temporarily unavailable.`
-      */
-    ["error.WORKSPACE_SYNC_UNAVAILABLE"](): string;
-    /**
-      * `Document validation is temporarily unavailable.`
-      */
-    ["error.DOC_VALIDATION_UNAVAILABLE"](): string;
     /**
       * `Doc {{docId}} under Space {{spaceId}} is blocked from updating.`
       */
@@ -10357,10 +10075,6 @@ export function useAFFiNEI18N(): {
       */
     ["error.INVALID_INVITATION"](): string;
     /**
-      * `This invitation belongs to another account.`
-      */
-    ["error.INVITATION_ACCOUNT_MISMATCH"](): string;
-    /**
       * `No more seat available in the Space {{spaceId}}.`
       */
     ["error.NO_MORE_SEAT"](options: {
@@ -10376,14 +10090,6 @@ export function useAFFiNEI18N(): {
       * `Failed to create checkout session.`
       */
     ["error.FAILED_TO_CHECKOUT"](): string;
-    /**
-      * `A purchase for this plan is still in progress.`
-      */
-    ["error.PURCHASE_IN_PROGRESS"](): string;
-    /**
-      * `This plan has a purchase that needs verification. Review your subscriptions before trying again.`
-      */
-    ["error.PURCHASE_NEEDS_VERIFICATION"](): string;
     /**
       * `Invalid checkout parameters provided.`
       */
@@ -10701,24 +10407,6 @@ export function useAFFiNEI18N(): {
         readonly message: string;
     }): string;
     /**
-      * `Search index for Space {{spaceId}} is not ready yet.`
-      */
-    ["error.SEARCH_INDEX_NOT_READY"](options: {
-        readonly spaceId: string;
-    }): string;
-    /**
-      * `Search permissions are still syncing. Please try again shortly.`
-      */
-    ["error.SEARCH_PERMISSION_SYNCING"](): string;
-    /**
-      * `Search provider is temporarily unavailable.`
-      */
-    ["error.SEARCH_PROVIDER_UNAVAILABLE"](): string;
-    /**
-      * `Search index is temporarily unavailable.`
-      */
-    ["error.SEARCH_INDEX_FAILED"](): string;
-    /**
       * `Search provider not found.`
       */
     ["error.SEARCH_PROVIDER_NOT_FOUND"](): string;
@@ -10914,13 +10602,13 @@ export const TypedTrans: {
         ["1"]: JSX.Element;
     }>>;
     /**
-      * `With the workspace creator's free account, every member can access up to <1>7 days</1> of version history.`
+      * `With the workspace creator's free account, every member can access up to <1>7 days<1> of version history.`
       */
     ["com.affine.history.confirm-restore-modal.free-plan-prompt.description"]: ComponentType<TypedTransProps<Readonly<{}>, {
         ["1"]: JSX.Element;
     }>>;
     /**
-      * `With the workspace creator's Pro account, every member enjoys the privilege of accessing up to <1>30 days</1> of version history.`
+      * `With the workspace creator's Pro account, every member enjoys the privilege of accessing up to <1>30 days<1> of version history.`
       */
     ["com.affine.history.confirm-restore-modal.pro-plan-prompt.description"]: ComponentType<TypedTransProps<Readonly<{}>, {
         ["1"]: JSX.Element;
@@ -11069,14 +10757,6 @@ export const TypedTrans: {
       * `Your account will be inaccessible, and your personal space on the server will be permanently deleted. You can remove local data by uninstalling the app or clearing your browser storage. <1>This action is irreversible.</1>`
       */
     ["com.affine.setting.account.delete.confirm-delete-description-2"]: ComponentType<TypedTransProps<Readonly<{}>, {
-        ["1"]: JSX.Element;
-    }>>;
-    /**
-      * `Type <1>{{email}}</1> to confirm account deletion.`
-      */
-    ["com.affine.setting.account.delete.email-confirm-description"]: ComponentType<TypedTransProps<{
-        readonly email: string;
-    }, {
         ["1"]: JSX.Element;
     }>>;
     /**

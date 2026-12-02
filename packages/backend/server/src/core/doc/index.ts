@@ -12,7 +12,7 @@ import { DocEventsListener } from './event';
 import { DocStorageCronJob } from './job';
 import { DocStorageOptions } from './options';
 import { DatabaseDocReader, DocReader, DocReaderProvider } from './reader';
-import { DocCreateIncompleteError, DocWriter } from './writer';
+import { DocWriter } from './writer';
 
 @Module({
   imports: [BackendRuntimeModule, QuotaModule, PermissionModule, StorageModule],
@@ -20,6 +20,7 @@ import { DocCreateIncompleteError, DocWriter } from './writer';
     DocStorageOptions,
     PgWorkspaceDocStorageAdapter,
     PgUserspaceDocStorageAdapter,
+    DocStorageCronJob,
     DocReaderProvider,
     DatabaseDocReader,
     DocEventsListener,
@@ -29,24 +30,15 @@ import { DocCreateIncompleteError, DocWriter } from './writer';
     DatabaseDocReader,
     DocReader,
     DocWriter,
-    DocStorageOptions,
     PgWorkspaceDocStorageAdapter,
     PgUserspaceDocStorageAdapter,
   ],
 })
 export class DocStorageModule {}
-
-@Module({
-  imports: [DocStorageModule],
-  providers: [DocStorageCronJob],
-})
-export class DocStorageWorkerModule {}
-
 export {
+  // only for doc-service
   DatabaseDocReader,
-  DocCreateIncompleteError,
   DocReader,
-  DocStorageOptions,
   DocWriter,
   PgUserspaceDocStorageAdapter,
   PgWorkspaceDocStorageAdapter,

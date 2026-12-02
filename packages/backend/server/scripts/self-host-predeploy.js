@@ -3,9 +3,6 @@ import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-import { upgradeConfig } from './upgrade-config.js';
 
 const SELF_HOST_CONFIG_DIR = `${homedir()}/.affine/config`;
 
@@ -32,8 +29,6 @@ const files = [{ to: 'private.key', generator: generatePrivateKey }];
 function prepare() {
   fs.mkdirSync(SELF_HOST_CONFIG_DIR, { recursive: true });
 
-  upgradeConfig();
-
   for (const { to, generator } of files) {
     const targetFilePath = path.join(SELF_HOST_CONFIG_DIR, to);
     if (!fs.existsSync(targetFilePath)) {
@@ -43,23 +38,32 @@ function prepare() {
   }
 }
 
-function runStep(command, label, exec) {
-  console.log(label);
-  exec(command, {
+function runPrismaMigrations() {
+  console.log('running prisma migrations.');
+  execSync('yarn prisma migrate deploy', {
     encoding: 'utf-8',
     env: process.env,
     stdio: 'inherit',
   });
 }
 
-function fixFailedMigrations(exec) {
+function runDataMigrations() {
+  console.log('running data migrations.');
+  execSync('yarn cli run', {
+    encoding: 'utf-8',
+    env: process.env,
+    stdio: 'inherit',
+  });
+}
+
+function fixFailedMigrations() {
   console.log('fixing failed migrations.');
   const maybeFailedMigrations = [
     '20250521083048_fix_workspace_embedding_chunk_primary_key',
   ];
   for (const migration of maybeFailedMigrations) {
     try {
-      exec(`yarn prisma migrate resolve --rolled-back ${migration}`, {
+      execSync(`yarn prisma migrate resolve --rolled-back ${migration}`, {
         encoding: 'utf-8',
         env: process.env,
         stdio: 'pipe',
@@ -88,25 +92,7 @@ function fixFailedMigrations(exec) {
   }
 }
 
-export function runSelfHostPredeploy({
-  prepareConfig = prepare,
-  exec = execSync,
-} = {}) {
-  prepareConfig();
-  fixFailedMigrations(exec);
-  runStep(
-    'yarn cli admit-legacy-context-blobs',
-    'admitting legacy context blobs.',
-    exec
-  );
-  runStep('yarn prisma migrate deploy', 'running prisma migrations.', exec);
-  runStep('yarn cli run', 'running data migrations.', exec);
-  runStep('yarn cli validate-cutover', 'validating canonical cutover.', exec);
-}
-
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
-  runSelfHostPredeploy();
-}
+prepare();
+fixFailedMigrations();
+runPrismaMigrations();
+runDataMigrations();

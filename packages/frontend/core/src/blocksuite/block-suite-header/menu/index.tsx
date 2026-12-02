@@ -212,7 +212,7 @@ const PageHeaderMenuItem = ({
           toast(t['com.affine.no-permission']());
           return;
         }
-        await editorService.editor.doc.moveToTrash();
+        editorService.editor.doc.moveToTrash();
       },
     });
   }, [editorService.editor.doc, guardService, openConfirmModal, pageId, t]);
@@ -340,9 +340,6 @@ const PageHeaderMenuItem = ({
 
   const canEdit = useGuard('Doc_Update', pageId);
   const canMoveToTrash = useGuard('Doc_Trash', pageId);
-  const isReadOnlyMode = useLiveData(
-    useServiceOptional(EditorService)?.editor.readOnlyMode$
-  );
 
   return (
     <>
@@ -352,7 +349,7 @@ const PageHeaderMenuItem = ({
           prefixIcon={<EditIcon />}
           data-testid="editor-option-menu-rename"
           onSelect={handleRename}
-          disabled={!canEdit || isReadOnlyMode}
+          disabled={!canEdit}
         >
           {t['Rename']()}
         </MenuItem>

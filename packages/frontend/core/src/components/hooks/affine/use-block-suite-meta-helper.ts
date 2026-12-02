@@ -15,20 +15,20 @@ export function useBlockSuiteMetaHelper() {
   // TODO-Doma
   // "Remove" may cause ambiguity here. Consider renaming as "moveToTrash".
   const removeToTrash = useCallback(
-    async (docId: string) => {
+    (docId: string) => {
       const docRecord = docRecordList.doc$(docId).value;
       if (docRecord) {
-        await docRecord.moveToTrash();
+        docRecord.moveToTrash();
       }
     },
     [docRecordList]
   );
 
   const restoreFromTrash = useCallback(
-    async (docId: string) => {
+    (docId: string) => {
       const docRecord = docRecordList.doc$(docId).value;
       if (docRecord) {
-        await docRecord.restoreFromTrash();
+        docRecord.restoreFromTrash();
       }
     },
     [docRecordList]
@@ -36,10 +36,9 @@ export function useBlockSuiteMetaHelper() {
 
   const permanentlyDeletePage = useCallback(
     (pageId: string) => {
-      const docRecord = docRecordList.doc$(pageId).value;
-      return docRecord?.deletePermanently();
+      workspace.docCollection.removeDoc(pageId);
     },
-    [docRecordList]
+    [workspace]
   );
 
   const duplicate = useAsyncCallback(

@@ -102,9 +102,7 @@ export const Component = () => {
         );
       })
       .catch(e => {
-        Promise.resolve(
-          nav(`/sign-in?error=${encodeURIComponent(e.message)}`)
-        ).catch(console.error);
+        nav(`/sign-in?error=${encodeURIComponent(e.message)}`);
       });
   }, [data, auth, nav]);
 

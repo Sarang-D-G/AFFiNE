@@ -30,7 +30,6 @@ import {
 import {
   EventSourceService,
   GraphQLService,
-  ServerRealtimeService,
   ServerService,
   SubscriptionService,
 } from '@affine/core/modules/cloud';
@@ -38,6 +37,7 @@ import { WorkspaceDialogService } from '@affine/core/modules/dialogs';
 import { useSignalValue } from '@affine/core/modules/doc-info/utils';
 import { FeatureFlagService } from '@affine/core/modules/feature-flag';
 import { PeekViewService } from '@affine/core/modules/peek-view';
+import { NbstoreService } from '@affine/core/modules/storage';
 import { AppThemeService } from '@affine/core/modules/theme';
 import { WorkbenchService } from '@affine/core/modules/workbench';
 import { WorkspaceService } from '@affine/core/modules/workspace';
@@ -78,7 +78,7 @@ export const EditorChatPanel = ({
   const framework = useFramework();
   const graphqlService = useService(GraphQLService);
   const eventSourceService = useService(EventSourceService);
-  const serverRealtimeService = useService(ServerRealtimeService);
+  const nbstoreService = useService(NbstoreService);
   const workbench = useService(WorkbenchService).workbench;
   const workspace = useService(WorkspaceService).workspace;
   const t = useI18n();
@@ -114,7 +114,7 @@ export const EditorChatPanel = ({
       createAIRequestService(
         graphqlService.gql,
         eventSourceService.eventSource,
-        serverRealtimeService,
+        nbstoreService.realtime,
         async docIds => {
           await Promise.all(
             [workspace.id, 'db$docProperties', ...docIds].map(docId =>
@@ -126,7 +126,7 @@ export const EditorChatPanel = ({
     [
       eventSourceService.eventSource,
       graphqlService.gql,
-      serverRealtimeService,
+      nbstoreService,
       workspace,
     ]
   );
@@ -168,7 +168,7 @@ export const EditorChatPanel = ({
     requestService.setActiveEditorFactory(
       sessionId =>
         new DelegatedEditorHost({
-          realtime: serverRealtimeService,
+          realtime: nbstoreService.realtime,
           host,
           sessionId,
           workspaceId,
@@ -184,7 +184,7 @@ export const EditorChatPanel = ({
   }, [
     doc.id,
     host,
-    serverRealtimeService,
+    nbstoreService.realtime,
     requestService,
     session?.sessionId,
     workspaceId,

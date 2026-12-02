@@ -40,7 +40,7 @@ const MobileRouteContainer = ({ route }: { route: Route }) => {
 };
 
 const warpedRoutes = workbenchRoutes.map((originalRoute: RouteObject) => {
-  if (originalRoute.Component || typeof originalRoute.lazy !== 'function') {
+  if (originalRoute.Component || !originalRoute.lazy) {
     return originalRoute;
   }
 
@@ -102,54 +102,9 @@ export const Component = () => {
   const [workspaceNotFound, setWorkspaceNotFound] = useState(false);
   const listLoading = useLiveData(workspacesService.list.isRevalidating$);
   const workspaces = useLiveData(workspacesService.list.workspaces$);
-
-  const serverSearchParam = searchParams.get('server');
-  const flavourSearchParam = searchParams.get('flavour');
-  const serverFromSearchParams = useLiveData(
-    serverSearchParam
-      ? serversService.serverByBaseUrl$(serverSearchParam)
-      : undefined
-  );
   const meta = useMemo(() => {
-    const workspaceId = params.workspaceId;
-    if (!workspaceId) {
-      return undefined;
-    }
-
-    const findByFlavour = (flavour: string) =>
-      workspaces.find(
-        workspace =>
-          workspace.id === workspaceId && workspace.flavour === flavour
-      );
-
-    if (flavourSearchParam) {
-      return findByFlavour(flavourSearchParam);
-    }
-
-    if (serverSearchParam) {
-      if (!serverFromSearchParams) {
-        return undefined;
-      }
-      return findByFlavour(serverFromSearchParams.id);
-    }
-
-    const lastWorkspaceFlavour = localStorage.getItem('last_workspace_flavour');
-    if (lastWorkspaceFlavour) {
-      const lastWorkspace = findByFlavour(lastWorkspaceFlavour);
-      if (lastWorkspace) {
-        return lastWorkspace;
-      }
-    }
-
-    const matches = workspaces.filter(({ id }) => id === workspaceId);
-    return matches.length === 1 ? matches[0] : undefined;
-  }, [
-    flavourSearchParam,
-    params.workspaceId,
-    serverSearchParam,
-    serverFromSearchParams,
-    workspaces,
-  ]);
+    return workspaces.find(({ id }) => id === params.workspaceId);
+  }, [workspaces, params.workspaceId]);
 
   // if listLoading is false, we can show 404 page, otherwise we should show loading page.
   useEffect(() => {
@@ -180,16 +135,19 @@ export const Component = () => {
     return;
   }, [listLoading, meta, workspaceNotFound, workspacesService]);
 
+  // server search params
+  const serverFromSearchParams = useLiveData(
+    searchParams.has('server')
+      ? serversService.serverByBaseUrl$(searchParams.get('server') as string)
+      : undefined
+  );
   // server from workspace
   const serverFromWorkspace = useLiveData(
     meta?.flavour && meta.flavour !== 'local'
       ? serversService.server$(meta?.flavour)
       : undefined
   );
-  const server =
-    meta?.flavour === 'local'
-      ? undefined
-      : (serverFromWorkspace ?? serverFromSearchParams);
+  const server = serverFromWorkspace ?? serverFromSearchParams;
 
   if (workspaceNotFound) {
     if (

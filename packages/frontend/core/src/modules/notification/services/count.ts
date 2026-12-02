@@ -1,11 +1,10 @@
 import { LiveData, OnEvent, Service } from '@toeverything/infra';
 
-import { AccountChanged } from '../../cloud/events/account-changed';
+import { AccountChanged, type AuthService } from '../../cloud';
 import { ServerStarted } from '../../cloud/events/server-started';
 import { RealtimeLiveQuery } from '../../cloud/realtime/live-query';
-import type { AuthService } from '../../cloud/services/auth';
-import type { ServerRealtimeService } from '../../cloud/services/realtime';
 import { ApplicationFocused } from '../../lifecycle';
+import type { NbstoreService } from '../../storage';
 import type { NotificationStore } from '../stores/notification';
 
 @OnEvent(ApplicationFocused, s => s.handleApplicationFocused)
@@ -15,15 +14,12 @@ export class NotificationCountService extends Service {
   constructor(
     private readonly store: NotificationStore,
     private readonly authService: AuthService,
-    private readonly serverRealtimeService: ServerRealtimeService
+    private readonly nbstoreService: NbstoreService
   ) {
     super();
   }
 
-  loggedIn$ = LiveData.from(
-    this.authService.session.status$.map(v => v === 'authenticated'),
-    this.authService.session.status$.value === 'authenticated'
-  );
+  loggedIn$ = this.authService.session.status$.map(v => v === 'authenticated');
 
   readonly count$ = LiveData.from(this.store.watchNotificationCountCache(), 0);
   readonly isLoading$ = new LiveData(false);
@@ -31,7 +27,7 @@ export class NotificationCountService extends Service {
   private readonly liveQuery = new RealtimeLiveQuery({
     request: signal => this.requestCount(signal),
     subscribe: () =>
-      this.serverRealtimeService.subscribe('notification.count.changed', {}),
+      this.nbstoreService.realtime.subscribe('notification.count.changed', {}),
     applySnapshot: result => this.setCount(result.count),
     applyEvent: event => {
       this.setCount(event.count);
@@ -84,7 +80,7 @@ export class NotificationCountService extends Service {
   private async requestCount(signal: AbortSignal) {
     this.isLoading$.setValue(true);
     try {
-      return await this.serverRealtimeService.request(
+      return await this.nbstoreService.realtime.request(
         'notification.count.get',
         {},
         { signal, timeoutMs: 10000 }

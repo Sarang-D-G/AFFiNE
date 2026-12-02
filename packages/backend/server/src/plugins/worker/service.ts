@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  buildCorsAllowedOrigins,
-  Config,
-  OnEvent,
-  URLHelper,
-} from '../../base';
-import { normalizeAllowedOrigin, OriginRules } from './utils';
+import { Config, OnEvent, URLHelper } from '../../base';
+import { fixUrl, OriginRules } from './utils';
 
 @Injectable()
 export class WorkerService {
@@ -16,19 +11,17 @@ export class WorkerService {
     private readonly config: Config,
     private readonly url: URLHelper
   ) {
-    this.allowedOrigins = [...buildCorsAllowedOrigins(this.url)];
+    this.allowedOrigins = [...this.url.allowedOrigins];
   }
 
   @OnEvent('config.init')
   onConfigInit() {
-    this.allowedOrigins = Array.from(
-      new Set([
-        ...this.config.worker.allowedOrigin
-          .map(u => normalizeAllowedOrigin(u))
-          .filter((v): v is string => !!v),
-        ...buildCorsAllowedOrigins(this.url),
-      ])
-    );
+    this.allowedOrigins = [
+      ...this.config.worker.allowedOrigin
+        .map(u => fixUrl(u)?.origin as string)
+        .filter(v => !!v),
+      ...this.url.allowedOrigins,
+    ];
   }
 
   @OnEvent('config.changed')

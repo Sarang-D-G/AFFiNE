@@ -261,7 +261,8 @@ const CommentItem = ({
 
   const docId = entity.props.docId;
   const canCreateComment = useGuard('Doc_Comments_Create', docId);
-  const canModerateComment = useGuard('Doc_Comments_Moderate', docId);
+  const canDeleteComment = useGuard('Doc_Comments_Delete', docId);
+  const canResolveComment = useGuard('Doc_Comments_Resolve', docId);
 
   const pendingReply = useLiveData(entity.pendingReply$);
   // Check if the pending reply belongs to this comment
@@ -468,7 +469,7 @@ const CommentItem = ({
   const canReply = canCreateComment;
   const canEdit = isMyComment && canCreateComment;
   const canDelete =
-    (isMyComment && canCreateComment) || (!isMyComment && canModerateComment);
+    (isMyComment && canCreateComment) || (!isMyComment && canDeleteComment);
 
   // invalid comment, should not happen
   if (!comment.content) {
@@ -489,7 +490,7 @@ const CommentItem = ({
         data-menu-open={menuOpen}
         data-editing={isEditing}
       >
-        {canModerateComment && (
+        {canResolveComment && (
           <IconButton
             className={styles.actionButton}
             variant="solid"
@@ -785,7 +786,7 @@ const ReplyItem = ({
 
   const docId = entity.props.docId;
   const canCreateComment = useGuard('Doc_Comments_Create', docId);
-  const canModerateComment = useGuard('Doc_Comments_Moderate', docId);
+  const canDeleteComment = useGuard('Doc_Comments_Delete', docId);
 
   const handleStartEdit = useAsyncCallback(async () => {
     if (parentComment.resolved || !reply.content) return;
@@ -847,7 +848,7 @@ const ReplyItem = ({
   const canReply = canCreateComment;
   const canEdit = isMyReply && canCreateComment;
   const canDelete =
-    (isMyReply && canCreateComment) || (!isMyReply && canModerateComment);
+    (isMyReply && canCreateComment) || (!isMyReply && canDeleteComment);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 

@@ -15,11 +15,6 @@ export class ToggleButton extends WithDisposable(ShadowlessElement) {
       align-items: start;
       justify-content: start;
       position: absolute;
-      padding: 0;
-      border: 0;
-      color: inherit;
-      background: transparent;
-      font: inherit;
       width: 16px;
       height: 16px;
       top: calc((1em - 16px) / 2 + 5px);
@@ -33,11 +28,6 @@ export class ToggleButton extends WithDisposable(ShadowlessElement) {
 
     .toggle-icon:hover {
       background: var(--affine-hover-color);
-    }
-
-    .toggle-icon:focus-visible {
-      opacity: 1;
-      outline: 1px solid var(--affine-primary-color);
     }
 
     .toggle-icon[data-collapsed='true'] {
@@ -63,23 +53,34 @@ export class ToggleButton extends WithDisposable(ShadowlessElement) {
   `;
 
   override render() {
-    return html`
-      <button
-        type="button"
+    const toggleDownTemplate = html`
+      <div
         contenteditable="false"
         class="toggle-icon"
-        data-collapsed=${this.collapsed}
-        aria-label=${this.collapsed ? 'Expand content' : 'Collapse content'}
-        aria-expanded=${!this.collapsed}
-        aria-controls=${this.controls}
         @click=${() => this.updateCollapsed(!this.collapsed)}
       >
-        ${(this.collapsed ? ToggleRightIcon : ToggleDownIcon)({
+        ${ToggleDownIcon({
           width: '16px',
           height: '16px',
         })}
-      </button>
+      </div>
     `;
+
+    const toggleRightTemplate = html`
+      <div
+        contenteditable="false"
+        class="toggle-icon"
+        data-collapsed=${this.collapsed}
+        @click=${() => this.updateCollapsed(!this.collapsed)}
+      >
+        ${ToggleRightIcon({
+          width: '16px',
+          height: '16px',
+        })}
+      </div>
+    `;
+
+    return this.collapsed ? toggleRightTemplate : toggleDownTemplate;
   }
 
   @property({ attribute: false })
@@ -87,9 +88,6 @@ export class ToggleButton extends WithDisposable(ShadowlessElement) {
 
   @property({ attribute: false })
   accessor updateCollapsed!: (collapsed: boolean) => void;
-
-  @property({ attribute: false })
-  accessor controls!: string;
 }
 
 declare global {

@@ -10,7 +10,8 @@ import {
   CopilotPromptNotFound,
   CopilotSessionInvalidInput,
   CopilotSessionNotFound,
-  Mutex,
+  JobQueue,
+  OnJob,
 } from '../../base';
 import {
   CleanupSessionOptions,
@@ -32,7 +33,18 @@ import {
   type ChatSessionState,
 } from './types';
 
-export class ChatSession {
+declare global {
+  interface Jobs {
+    'copilot.session.generateTitle': {
+      sessionId: string;
+    };
+  }
+}
+
+const BACKGROUND_COPILOT_JOB_PRIORITY = 100;
+
+export class ChatSession implements AsyncDisposable {
+  private stashTurnCount = 0;
   private readonly renderPromptSession: (
     prompt: ResolvedPrompt,
     turns: PromptMessage[],
@@ -46,7 +58,8 @@ export class ChatSession {
       turns: PromptMessage[],
       params: PromptParams,
       sessionId?: string
-    ) => PromptMessage[]
+    ) => PromptMessage[],
+    private readonly dispose?: (state: ChatSessionState) => Promise<void>
   ) {
     this.renderPromptSession = renderPromptSession;
   }
@@ -58,7 +71,7 @@ export class ChatSession {
       workspaceId,
       docId,
       focus,
-      prompt: { name: promptName, action: promptAction, config: promptConfig },
+      prompt: { name: promptName, config: promptConfig },
     } = this.state;
 
     return {
@@ -68,9 +81,13 @@ export class ChatSession {
       docId,
       focus,
       promptName,
-      promptAction,
       promptConfig,
     };
+  }
+
+  get stashTurns() {
+    if (!this.stashTurnCount) return [];
+    return this.state.turns.slice(-this.stashTurnCount);
   }
 
   get latestUserTurn() {
@@ -81,7 +98,7 @@ export class ChatSession {
     return this.state.turns.find(({ id }) => id === turnId);
   }
 
-  pushPersistedTurn(turn: Turn) {
+  private appendTurn(turn: Turn, persisted: boolean) {
     if (
       this.state.prompt.action &&
       this.state.turns.length > 0 &&
@@ -90,6 +107,17 @@ export class ChatSession {
       throw new CopilotActionTaken();
     }
     this.state.turns.push(turn);
+    if (!persisted) {
+      this.stashTurnCount += 1;
+    }
+  }
+
+  pushTurn(turn: Turn) {
+    this.appendTurn(turn, false);
+  }
+
+  pushPersistedTurn(turn: Turn) {
+    this.appendTurn(turn, true);
   }
 
   revertLatestMessage(removeLatestUserMessage: boolean) {
@@ -107,6 +135,18 @@ export class ChatSession {
       params,
       this.state.sessionId
     );
+  }
+
+  async save() {
+    await this.dispose?.({
+      ...this.state,
+      turns: this.state.turns.slice(-this.stashTurnCount),
+    });
+    this.stashTurnCount = 0;
+  }
+
+  async [Symbol.asyncDispose]() {
+    await this.save?.();
   }
 }
 
@@ -137,11 +177,11 @@ export class ChatSessionService {
 
   constructor(
     private readonly models: Models,
+    private readonly jobs: JobQueue,
     private readonly store: ConversationStore,
     private readonly conversationPolicy: ConversationPolicy,
     private readonly prompts: PromptService,
-    private readonly promptRuntime: PromptRuntime,
-    private readonly mutex: Mutex
+    private readonly promptRuntime: PromptRuntime
   ) {}
 
   private stripNullBytes(value?: string | null): string {
@@ -185,35 +225,17 @@ export class ChatSessionService {
     };
   }
 
-  async getState(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
-  ): Promise<ConversationState | undefined> {
-    const session = await this.store.get(
-      sessionId,
-      userId,
-      workspaceId,
-      personal
-    );
+  async getState(sessionId: string): Promise<ConversationState | undefined> {
+    const session = await this.store.get(sessionId);
     if (!session) return;
 
     return await this.toConversationState(session);
   }
 
   async getMetaState(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
+    sessionId: string
   ): Promise<ConversationMetaState | undefined> {
-    const session = await this.store.getMeta(
-      sessionId,
-      userId,
-      workspaceId,
-      personal
-    );
+    const session = await this.store.getMeta(sessionId);
     if (!session) return;
 
     return await this.toConversationMetaState(session);
@@ -308,12 +330,7 @@ export class ChatSessionService {
 
   @Transactional()
   async update(options: UpdateChatSession): Promise<string> {
-    const state = await this.getState(
-      options.sessionId,
-      options.userId,
-      options.workspaceId,
-      options.personal
-    );
+    const state = await this.getState(options.sessionId);
     if (!state) {
       throw new CopilotSessionNotFound();
     }
@@ -321,8 +338,6 @@ export class ChatSessionService {
     const finalData: UpdateChatSessionOptions = {
       userId: options.userId,
       sessionId: options.sessionId,
-      workspaceId: options.workspaceId,
-      personal: options.personal,
     };
     if (options.promptName) {
       const prompt = await this.prompts.get(options.promptName);
@@ -359,12 +374,7 @@ export class ChatSessionService {
 
   @Transactional()
   async fork(options: ChatSessionForkOptions): Promise<string> {
-    const state = await this.getState(
-      options.sessionId,
-      options.userId,
-      options.workspaceId,
-      options.personal
-    );
+    const state = await this.getState(options.sessionId);
     if (!state) {
       throw new CopilotSessionNotFound();
     }
@@ -392,7 +402,6 @@ export class ChatSessionService {
       parentSessionId: options.sessionId,
       pinned: state.conversation.pinned,
       title: state.conversation.title,
-      personal: options.personal,
       prompt: {
         name: state.prompt.name,
         action: state.prompt.action,
@@ -405,16 +414,9 @@ export class ChatSessionService {
     return await this.store.cleanup(options);
   }
 
-  async getMessage(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    messageId: string
-  ) {
+  async getMessage(sessionId: string, messageId: string) {
     const message = await this.models.copilotSession.getMessage(
       sessionId,
-      userId,
-      workspaceId,
       messageId
     );
     if (!message) {
@@ -426,8 +428,6 @@ export class ChatSessionService {
   async appendTurn(input: {
     sessionId: string;
     userId: string;
-    workspaceId: string;
-    personal?: boolean;
     turn: Turn;
     compatSubmissionId?: string;
     focus?: ChatSessionState['focus'];
@@ -443,14 +443,10 @@ export class ChatSessionService {
 
   async findTurnByCompatSubmissionId(
     sessionId: string,
-    userId: string,
-    workspaceId: string,
     compatSubmissionId: string
   ) {
     return await this.store.findTurnByCompatSubmissionId(
       sessionId,
-      userId,
-      workspaceId,
       compatSubmissionId
     );
   }
@@ -459,27 +455,26 @@ export class ChatSessionService {
   // after revert, we can retry the action
   async revertLatestMessage(
     sessionId: string,
-    userId: string,
-    removeLatestUserMessage: boolean,
-    workspaceId: string,
-    personal?: boolean
+    removeLatestUserMessage: boolean
   ) {
-    await this.store.revertLatestTurn(
-      sessionId,
-      userId,
-      removeLatestUserMessage,
-      workspaceId,
-      personal
-    );
+    await this.store.revertLatestTurn(sessionId, removeLatestUserMessage);
   }
 
-  async get(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
-  ): Promise<ChatSession | null> {
-    const state = await this.getState(sessionId, userId, workspaceId, personal);
+  /**
+   * usage:
+   * ``` typescript
+   * {
+   *     // allocate a session, can be reused chat in about 12 hours with same session
+   *     await using session = await session.get(sessionId);
+   *     session.pushTurn(turn);
+   *     copilot.text({ modelId }, session.finish());
+   * }
+   * // session will be disposed after the block
+   * @param sessionId session id
+   * @returns
+   */
+  async get(sessionId: string): Promise<ChatSession | null> {
+    const state = await this.getState(sessionId);
     if (state) {
       return new ChatSession(
         {
@@ -492,46 +487,28 @@ export class ChatSessionService {
           prompt: state.prompt,
         },
         (prompt, turns, params, sessionId) =>
-          this.prompts.renderSession(prompt, turns, params, sessionId)
+          this.prompts.renderSession(prompt, turns, params, sessionId),
+        async state => {
+          await this.store.appendTurns(state);
+          if (this.conversationPolicy.shouldScheduleTitle(state.prompt)) {
+            await this.jobs.add(
+              'copilot.session.generateTitle',
+              { sessionId: state.sessionId },
+              { priority: BACKGROUND_COPILOT_JOB_PRIORITY }
+            );
+          }
+        }
       );
     }
     return null;
   }
 
-  async getInScope(input: {
-    sessionId: string;
-    userId: string;
-    workspaceId: string;
-    personal: boolean;
-  }) {
-    return await this.get(
-      input.sessionId,
-      input.userId,
-      input.workspaceId,
-      input.personal
-    );
-  }
+  @OnJob('copilot.session.generateTitle')
+  async generateSessionTitle(job: Jobs['copilot.session.generateTitle']) {
+    const { sessionId } = job;
 
-  async getOwnedScope(sessionId: string, userId: string) {
-    return await this.models.copilotSession.getOwnedScope(sessionId, userId);
-  }
-
-  async generateSessionTitle(job: {
-    sessionId: string;
-    userId: string;
-    workspaceId: string;
-  }) {
-    const { sessionId, userId, workspaceId } = job;
     try {
-      await using lock = await this.mutex.acquire(`copilot:title:${sessionId}`);
-      if (!lock) return;
-
-      const stored = await this.store.getForBackground(
-        sessionId,
-        userId,
-        workspaceId
-      );
-      const state = stored ? await this.toConversationState(stored) : undefined;
+      const state = await this.getState(sessionId);
       if (!state) {
         this.logger.warn(
           `Session ${sessionId} not found when generating title`
@@ -576,10 +553,9 @@ export class ChatSessionService {
         );
         return;
       }
-      await this.models.copilotSession.setTitleIfAbsent({
+      await this.models.copilotSession.update({
         userId: conversation.userId,
         sessionId,
-        workspaceId: conversation.workspaceId,
         title: generatedTitle,
       });
     } catch (error) {

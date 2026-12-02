@@ -9,12 +9,15 @@ import {
   updateDocUserRoleMutation,
 } from '@affine/graphql';
 import { Store } from '@toeverything/infra';
-import { throwError } from 'rxjs';
 
+import type { NbstoreService } from '../../storage';
 import { mapDocGrantedUserSnapshot } from './realtime-mappers';
 
 export class DocGrantedUsersStore extends Store {
-  constructor(private readonly workspaceServerService: WorkspaceServerService) {
+  constructor(
+    private readonly workspaceServerService: WorkspaceServerService,
+    private readonly nbstoreService: NbstoreService
+  ) {
     super();
   }
 
@@ -24,10 +27,7 @@ export class DocGrantedUsersStore extends Store {
     pagination: PaginationInput,
     signal?: AbortSignal
   ) {
-    if (!this.workspaceServerService.server) {
-      throw new Error('No Server');
-    }
-    return await this.workspaceServerService.server.realtime
+    return await this.nbstoreService.realtime
       .request(
         'doc.grants.get',
         {
@@ -50,16 +50,10 @@ export class DocGrantedUsersStore extends Store {
   }
 
   subscribeDocGrants(workspaceId: string, docId: string) {
-    if (!this.workspaceServerService.server) {
-      return throwError(() => new Error('No Server'));
-    }
-    return this.workspaceServerService.server.realtime.subscribe(
-      'doc.grants.changed',
-      {
-        workspaceId,
-        docId,
-      }
-    );
+    return this.nbstoreService.realtime.subscribe('doc.grants.changed', {
+      workspaceId,
+      docId,
+    });
   }
 
   async grantDocUserRoles(input: GrantDocUserRolesInput) {

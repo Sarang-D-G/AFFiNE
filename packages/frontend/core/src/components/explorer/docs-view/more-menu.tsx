@@ -167,8 +167,8 @@ const MoveToTrash = ({ docId }: DocOperationProps) => {
       confirmButtonOptions: {
         variant: 'error',
       },
-      onConfirm: async () => {
-        await doc.moveToTrash();
+      onConfirm: () => {
+        doc.moveToTrash();
       },
     });
   }, [doc, openConfirmModal, t]);

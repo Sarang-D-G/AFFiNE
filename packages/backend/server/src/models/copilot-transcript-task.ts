@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Transactional } from '@nestjs-cls/transactional';
 import type { Prisma } from '@prisma/client';
 import { Prisma as PrismaClient } from '@prisma/client';
 
@@ -22,26 +21,13 @@ function isRecordNotFound(error: unknown) {
 
 @Injectable()
 export class CopilotTranscriptTaskModel extends BaseModel {
-  private async lockPersonalScope(workspaceId: string, personal?: boolean) {
-    if (!personal) return;
-    await this.db
-      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`copilot-personal:${workspaceId}`}, 0))`;
-    if (await this.db.workspace.count({ where: { id: workspaceId } })) {
-      throw new Error('Canonical workspace requires Copilot authorization');
-    }
-  }
-
-  @Transactional()
   async create(
     input: Pick<
       Prisma.AiTranscriptTaskCreateArgs['data'],
       'userId' | 'workspaceId' | 'blobId' | 'recipeId' | 'recipeVersion'
     > &
-      Partial<Prisma.AiTranscriptTaskCreateArgs['data']> & {
-        personal?: boolean;
-      }
+      Partial<Prisma.AiTranscriptTaskCreateArgs['data']>
   ) {
-    await this.lockPersonalScope(input.workspaceId, input.personal);
     return await this.db.aiTranscriptTask.create({
       data: {
         userId: input.userId,
@@ -63,16 +49,13 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     return row ?? null;
   }
 
-  @Transactional()
   async getWithUser(
     userId: string,
     workspaceId: string,
     taskId?: string,
-    blobId?: string,
-    personal?: boolean
+    blobId?: string
   ) {
     if (!taskId && !blobId) return null;
-    await this.lockPersonalScope(workspaceId, personal);
     const row = await this.db.aiTranscriptTask.findFirst({
       where: {
         userId,
@@ -101,16 +84,13 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     }
   }
 
-  @Transactional()
   async claimRetry(
     id: string,
     userId: string,
     workspaceId: string,
     actionRunId: string | null,
-    dispatchGeneration: string,
-    personal?: boolean
+    dispatchGeneration: string
   ) {
-    await this.lockPersonalScope(workspaceId, personal);
     const { count } = await this.db.aiTranscriptTask.updateMany({
       where: {
         id,
@@ -128,21 +108,14 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     return count === 1;
   }
 
-  @Transactional()
   async claimDispatch(
     id: string,
-    userId: string,
-    workspaceId: string,
     dispatchGeneration: string,
-    actionRunId: string | null,
-    personal?: boolean
+    actionRunId: string | null
   ) {
-    await this.lockPersonalScope(workspaceId, personal);
     const { count } = await this.db.aiTranscriptTask.updateMany({
       where: {
         id,
-        userId,
-        workspaceId,
         status: 'pending',
         dispatchGeneration,
         actionRunId,
@@ -152,22 +125,32 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     return count === 1;
   }
 
-  @Transactional()
-  async attachActionRun(
+  async adoptLegacyDispatch(
     id: string,
-    userId: string,
-    workspaceId: string,
-    dispatchGeneration: string,
     actionRunId: string | null,
-    nextActionRunId: string,
-    personal?: boolean
+    dispatchGeneration: string
   ) {
-    await this.lockPersonalScope(workspaceId, personal);
     const { count } = await this.db.aiTranscriptTask.updateMany({
       where: {
         id,
-        userId,
-        workspaceId,
+        status: 'pending',
+        dispatchGeneration: null,
+        actionRunId,
+      },
+      data: { dispatchGeneration },
+    });
+    return count === 1;
+  }
+
+  async attachActionRun(
+    id: string,
+    dispatchGeneration: string,
+    actionRunId: string | null,
+    nextActionRunId: string
+  ) {
+    const { count } = await this.db.aiTranscriptTask.updateMany({
+      where: {
+        id,
         status: 'running',
         dispatchGeneration,
         actionRunId,
@@ -177,22 +160,15 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     return count === 1;
   }
 
-  @Transactional()
   async completeDispatch(
     id: string,
-    userId: string,
-    workspaceId: string,
     dispatchGeneration: string,
     actionRunId: string | null,
-    input: Prisma.AiTranscriptTaskUpdateArgs['data'],
-    personal?: boolean
+    input: Prisma.AiTranscriptTaskUpdateArgs['data']
   ) {
-    await this.lockPersonalScope(workspaceId, personal);
     const { count } = await this.db.aiTranscriptTask.updateMany({
       where: {
         id,
-        userId,
-        workspaceId,
         status: 'running',
         dispatchGeneration,
         actionRunId,
@@ -282,30 +258,14 @@ export class CopilotTranscriptTaskModel extends BaseModel {
     }
   }
 
-  @Transactional()
-  async settle(
-    id: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
-  ) {
-    await this.lockPersonalScope(workspaceId, personal);
-    const task = await this.getWithUser(
-      userId,
-      workspaceId,
-      id,
-      undefined,
-      personal
-    );
+  async settle(id: string) {
+    const task = await this.get(id);
     if (!task) return null;
 
-    const { count } = await this.db.aiTranscriptTask.updateMany({
-      where: { id, userId, workspaceId },
+    return await this.db.aiTranscriptTask.update({
+      where: { id },
       data: { status: 'settled', settledAt: task.settledAt ?? new Date() },
     });
-    return count === 1
-      ? await this.getWithUser(userId, workspaceId, id, undefined, personal)
-      : null;
   }
 
   async countSettledByUser(userId: string) {

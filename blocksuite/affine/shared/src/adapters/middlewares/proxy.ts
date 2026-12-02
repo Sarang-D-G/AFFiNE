@@ -1,6 +1,5 @@
 import type { TransformerMiddleware } from '@blocksuite/store';
 import { StoreExtension } from '@blocksuite/store';
-import { signal } from '@preact/signals-core';
 
 import { DEFAULT_IMAGE_PROXY_ENDPOINT } from '../../consts';
 
@@ -26,9 +25,7 @@ const IMAGE_PROXY_PATH = '/api/worker/image-proxy';
 
 export const isImageProxyURL = (imageUrl: string) => {
   try {
-    const origin = globalThis.location?.origin;
-    const base = origin && origin !== 'null' ? origin : 'http://localhost';
-    const url = new URL(imageUrl, base);
+    const url = new URL(imageUrl, globalThis.location.origin);
     return url.pathname === IMAGE_PROXY_PATH && url.searchParams.has('url');
   } catch {
     return false;
@@ -47,10 +44,10 @@ export const defaultImageProxyMiddleware: TransformerMiddleware = args => {
 export class ImageProxyService extends StoreExtension {
   static override key = 'image-proxy';
 
-  private readonly _imageProxyURL$ = signal(DEFAULT_IMAGE_PROXY_ENDPOINT);
+  private _imageProxyURL = DEFAULT_IMAGE_PROXY_ENDPOINT;
 
   setImageProxyURL(url: string) {
-    this._imageProxyURL$.value = url;
+    this._imageProxyURL = url;
     setImageProxyMiddlewareURL(url);
   }
 
@@ -63,6 +60,6 @@ export class ImageProxyService extends StoreExtension {
   }
 
   get imageProxyURL() {
-    return this._imageProxyURL$.value;
+    return this._imageProxyURL;
   }
 }

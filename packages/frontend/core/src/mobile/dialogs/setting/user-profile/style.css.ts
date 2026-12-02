@@ -33,27 +33,16 @@ const ellipsis = style({
   whiteSpace: 'nowrap',
 });
 
-export const title = style([
-  bodyRegular,
-  {
-    color: cssVarV2('text/primary'),
-    fontSize: 19,
-    lineHeight: '24px',
-  },
-]);
+export const title = style([bodyRegular, { color: cssVarV2('text/primary') }]);
 
 export const caption = style([
   subHeadlineRegular,
-  {
-    color: cssVarV2('text/secondary'),
-    fontSize: 16,
-    lineHeight: '20px',
-  },
+  { color: cssVarV2('text/secondary') },
 ]);
 
 export const suffixIcon = style({
-  fontSize: 20,
-  color: cssVarV2('icon/secondary'),
+  fontSize: 30,
+  color: cssVarV2('icon/primary'),
 });
 
 export const emailInfo = style([ellipsis, { width: '100%' }]);

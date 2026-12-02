@@ -192,13 +192,12 @@ export const DocsExplorer = ({
       confirmButtonOptions: {
         variant: 'error',
       },
-      onConfirm: async () => {
+      onConfirm: () => {
         const selectedDocIds = contextValue.selectedDocIds$.value;
-        await Promise.all(
-          selectedDocIds.map(async docId => {
-            await docsService.list.doc$(docId).value?.moveToTrash();
-          })
-        );
+        for (const docId of selectedDocIds) {
+          const doc = docsService.list.doc$(docId).value;
+          doc?.moveToTrash();
+        }
         handleCloseFloatingToolbar();
       },
     });

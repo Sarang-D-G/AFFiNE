@@ -79,6 +79,10 @@ window.addEventListener('beforeunload', () => {
   storeManagerClient.dispose();
 });
 
+const future = {
+  v7_startTransition: true,
+} as const;
+
 const framework = new Framework();
 configureCommonModules(framework);
 configureBrowserWorkbenchModule(framework);
@@ -469,14 +473,18 @@ const AndroidBackAdapter = () => {
 
 export function App() {
   return (
-    <Suspense fallback={<AppFallback />}>
+    <Suspense>
       <FrameworkRoot framework={frameworkProvider}>
         <I18nProvider>
           <MobileModalConfigProvider>
             <AffineContext store={getCurrentStore()}>
               <ThemeProvider />
               <AndroidBackAdapter />
-              <RouterProvider router={router} />
+              <RouterProvider
+                fallbackElement={<AppFallback />}
+                router={router}
+                future={future}
+              />
             </AffineContext>
           </MobileModalConfigProvider>
         </I18nProvider>
@@ -522,11 +530,5 @@ function createStoreManagerClient() {
     { type: 'auth-access-token-channel', port: authTokenChannelClient },
     [authTokenChannelClient]
   );
-  const nativeMergeUpdates = NbStoreNativeDBApis.mergeUpdates;
-  return new StoreManagerClient(new OpClient(worker), {
-    mergeUpdates: nativeMergeUpdates
-      ? updates =>
-          updates.length === 1 ? updates[0] : nativeMergeUpdates(updates)
-      : undefined,
-  });
+  return new StoreManagerClient(new OpClient(worker));
 }

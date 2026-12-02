@@ -9,6 +9,7 @@ import {
   Config,
   exponentialBackoffDelay,
   GraphqlBadRequest,
+  JobQueue,
   URLHelper,
 } from '../../base';
 import { Models } from '../../models';
@@ -42,6 +43,7 @@ export class CalendarService {
   constructor(
     private readonly models: Models,
     private readonly providerFactory: CalendarProviderFactory<CalendarProvider>,
+    private readonly queue: JobQueue,
     private readonly config: Config,
     private readonly url: URLHelper
   ) {}
@@ -312,33 +314,20 @@ export class CalendarService {
       );
     }
 
-    for (const subscription of upserted) {
-      await this.syncSubscription(subscription.id, { reason: 'initial' });
-    }
+    await Promise.allSettled(
+      upserted.map(subscription =>
+        this.syncSubscription(subscription.id, { reason: 'initial' })
+      )
+    );
   }
 
   async syncSubscription(
     subscriptionId: string,
-    options?: { reason?: string; forceFull?: boolean; claimedUntil?: Date }
+    options?: { reason?: string; forceFull?: boolean }
   ) {
-    const claimedUntil =
-      options?.claimedUntil ??
-      (
-        await this.models.calendarSubscription.claimDueForSync(
-          this.now(),
-          1,
-          subscriptionId
-        )
-      )[0]?.claimedUntil;
-    if (!claimedUntil) return;
     const subscription =
       await this.models.calendarSubscription.listWithAccount(subscriptionId);
-    if (
-      !subscription ||
-      !subscription.enabled ||
-      subscription.syncClaimedUntil?.getTime() !== claimedUntil.getTime() ||
-      claimedUntil.getTime() <= this.nowMs()
-    ) {
+    if (!subscription || !subscription.enabled) {
       return;
     }
 
@@ -356,15 +345,11 @@ export class CalendarService {
 
     let accessToken: string | null = null;
     try {
-      const tokens = await this.ensureAccessToken(account, {
-        id: subscription.id,
-        claimedUntil,
-      });
+      const tokens = await this.ensureAccessToken(account);
       if (!tokens.accessToken) return;
       accessToken = tokens.accessToken;
     } catch (error) {
       await this.handleSubscriptionSyncFailure({
-        claimedUntil,
         error,
         subscription,
         account,
@@ -379,68 +364,55 @@ export class CalendarService {
     let synced = false;
 
     try {
-      synced = Boolean(
-        await this.syncWithProvider({
-          claimedUntil,
-          provider,
-          subscriptionId: subscription.id,
-          calendarId: subscription.externalCalendarId,
-          accessToken,
-          account,
-          syncToken: shouldUseSyncToken
-            ? (subscription.syncToken ?? undefined)
-            : undefined,
-          timeMin: shouldUseSyncToken ? undefined : timeMin,
-          timeMax: shouldUseSyncToken ? undefined : timeMax,
-          subscriptionTimezone: subscription.timezone ?? undefined,
-        })
-      );
+      await this.syncWithProvider({
+        provider,
+        subscriptionId: subscription.id,
+        calendarId: subscription.externalCalendarId,
+        accessToken,
+        account,
+        syncToken: shouldUseSyncToken
+          ? (subscription.syncToken ?? undefined)
+          : undefined,
+        timeMin: shouldUseSyncToken ? undefined : timeMin,
+        timeMax: shouldUseSyncToken ? undefined : timeMax,
+        subscriptionTimezone: subscription.timezone ?? undefined,
+      });
+
+      synced = true;
     } catch (error) {
       if (error instanceof CalendarSyncTokenInvalid) {
-        const reset = await this.models.calendarSubscription.withSyncClaim(
-          subscription.id,
-          claimedUntil,
-          () =>
-            this.models.calendarSubscription.updateSync(subscription.id, {
-              syncToken: null,
-            })
-        );
-        if (!reset) return;
+        await this.models.calendarSubscription.updateSync(subscription.id, {
+          syncToken: null,
+        });
         try {
-          synced = Boolean(
-            await this.syncWithProvider({
-              claimedUntil,
-              provider,
-              subscriptionId: subscription.id,
-              calendarId: subscription.externalCalendarId,
-              accessToken,
-              account,
-              timeMin,
-              timeMax,
-              subscriptionTimezone: subscription.timezone ?? undefined,
-            })
-          );
+          await this.syncWithProvider({
+            provider,
+            subscriptionId: subscription.id,
+            calendarId: subscription.externalCalendarId,
+            accessToken,
+            account,
+            timeMin,
+            timeMax,
+            subscriptionTimezone: subscription.timezone ?? undefined,
+          });
+          synced = true;
         } catch (syncTokenRetryError) {
           await this.handleSubscriptionSyncFailure({
-            claimedUntil,
             error: syncTokenRetryError,
             subscription,
             account,
             provider,
             accessToken,
-            disableOnNotFound: true,
           });
           return;
         }
       } else {
         await this.handleSubscriptionSyncFailure({
-          claimedUntil,
           error,
           subscription,
           account,
           provider,
           accessToken,
-          disableOnNotFound: true,
         });
         return;
       }
@@ -454,12 +426,7 @@ export class CalendarService {
       );
 
       try {
-        await this.ensureWebhookChannel(
-          subscription,
-          provider,
-          accessToken,
-          claimedUntil
-        );
+        await this.ensureWebhookChannel(subscription, provider, accessToken);
       } catch (error) {
         nextSyncAt = this.calculateChannelRetryAt(nextSyncAt);
         this.logger.warn(
@@ -468,15 +435,11 @@ export class CalendarService {
         );
       }
 
-      await this.models.calendarSubscription.completeSync(
-        subscription.id,
-        claimedUntil,
-        {
-          lastSyncAt: syncedAt,
-          nextSyncAt,
-          syncRetryCount: 0,
-        }
-      );
+      await this.models.calendarSubscription.updateSync(subscription.id, {
+        lastSyncAt: syncedAt,
+        nextSyncAt,
+        syncRetryCount: 0,
+      });
     }
   }
 
@@ -683,7 +646,6 @@ export class CalendarService {
   }
 
   private async syncWithProvider(params: {
-    claimedUntil: Date;
     provider: CalendarProvider;
     subscriptionId: string;
     calendarId: string;
@@ -703,56 +665,45 @@ export class CalendarService {
       timeMax: params.timeMax,
     });
 
-    return await this.models.calendarSubscription.withSyncClaim(
-      params.subscriptionId,
-      params.claimedUntil,
-      async () => {
-        const cancelledEventIds: string[] = [];
-        const failedEventIds: string[] = [];
-        for (const event of response.events) {
-          if (event.status === 'cancelled') {
-            cancelledEventIds.push(event.id);
-            continue;
-          }
-
-          let mapped;
-          try {
-            mapped = this.mapProviderEvent(
-              params.subscriptionId,
-              event,
-              params.subscriptionTimezone
-            );
-          } catch {
-            failedEventIds.push(event.id);
-            continue;
-          }
-          await this.models.calendarEvent.upsert(mapped);
-        }
-
-        if (cancelledEventIds.length > 0) {
-          await this.models.calendarEvent.deleteByExternalIds(
-            params.subscriptionId,
-            cancelledEventIds
-          );
-        }
-        if (failedEventIds.length > 0) {
-          this.logger.warn(
-            `Failed to upsert ${failedEventIds.length} events for subscription ${params.subscriptionId}`,
-            { failedEventIds }
-          );
-        }
-
-        if (response.nextSyncToken) {
-          await this.models.calendarSubscription.updateSync(
-            params.subscriptionId,
-            {
-              syncToken: response.nextSyncToken,
-            }
-          );
-        }
-        return true;
+    const cancelledEventIds: string[] = [];
+    const failedEventIds: string[] = [];
+    for (const event of response.events) {
+      if (event.status === 'cancelled') {
+        cancelledEventIds.push(event.id);
+        continue;
       }
-    );
+
+      try {
+        await this.models.calendarEvent.upsert(
+          this.mapProviderEvent(
+            params.subscriptionId,
+            event,
+            params.subscriptionTimezone
+          )
+        );
+      } catch {
+        failedEventIds.push(event.id);
+      }
+    }
+
+    if (cancelledEventIds.length > 0) {
+      await this.models.calendarEvent.deleteByExternalIds(
+        params.subscriptionId,
+        cancelledEventIds
+      );
+    }
+    if (failedEventIds.length > 0) {
+      this.logger.warn(
+        `Failed to upsert ${failedEventIds.length} events for subscription ${params.subscriptionId}`,
+        { failedEventIds }
+      );
+    }
+
+    if (response.nextSyncToken) {
+      await this.models.calendarSubscription.updateSync(params.subscriptionId, {
+        syncToken: response.nextSyncToken,
+      });
+    }
   }
 
   private mapProviderEvent(
@@ -878,10 +829,7 @@ export class CalendarService {
     };
   }
 
-  private async ensureAccessToken(
-    account: CalendarAccount,
-    claim?: { id: string; claimedUntil: Date }
-  ) {
+  private async ensureAccessToken(account: CalendarAccount) {
     const provider = this.providerFactory.get(
       account.provider as CalendarProviderName
     );
@@ -904,25 +852,14 @@ export class CalendarService {
     }
 
     const refreshed = await provider.refreshTokens(decrypted.refreshToken);
-    const save = () =>
-      this.models.calendarAccount.updateTokens(account.id, {
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken ?? decrypted.refreshToken,
-        expiresAt: refreshed.expiresAt ?? null,
-        scope: refreshed.scope ?? null,
-        status: 'active',
-        lastError: null,
-      });
-    if (claim) {
-      const saved = await this.models.calendarSubscription.withSyncClaim(
-        claim.id,
-        claim.claimedUntil,
-        save
-      );
-      if (!saved) return { accessToken: null };
-    } else {
-      await save();
-    }
+    await this.models.calendarAccount.updateTokens(account.id, {
+      accessToken: refreshed.accessToken,
+      refreshToken: refreshed.refreshToken ?? decrypted.refreshToken,
+      expiresAt: refreshed.expiresAt ?? null,
+      scope: refreshed.scope ?? null,
+      status: 'active',
+      lastError: null,
+    });
 
     return { accessToken: refreshed.accessToken };
   }
@@ -969,12 +906,10 @@ export class CalendarService {
       displayName: string | null;
       customChannelId: string | null;
       customResourceId: string | null;
-      lastSyncAt: Date | null;
       channelExpiration: Date | null;
     },
     provider: CalendarProvider,
-    accessToken: string,
-    claimedUntil: Date
+    accessToken: string
   ) {
     if (!provider.watchCalendar) {
       return;
@@ -998,28 +933,11 @@ export class CalendarService {
       subscription.customChannelId &&
       subscription.customResourceId
     ) {
-      try {
-        await provider.stopChannel({
-          accessToken,
-          channelId: subscription.customChannelId,
-          resourceId: subscription.customResourceId,
-        });
-      } catch (error) {
-        if (!this.isNotFoundError(error)) {
-          throw error;
-        }
-      }
-
-      await this.models.calendarSubscription.withSyncClaim(
-        subscription.id,
-        claimedUntil,
-        () =>
-          this.models.calendarSubscription.updateChannel(subscription.id, {
-            customChannelId: null,
-            customResourceId: null,
-            channelExpiration: null,
-          })
-      );
+      await provider.stopChannel({
+        accessToken,
+        channelId: subscription.customChannelId,
+        resourceId: subscription.customResourceId,
+      });
     }
 
     const channelId = randomUUID();
@@ -1038,36 +956,25 @@ export class CalendarService {
         throw error;
       }
 
-      await this.models.calendarSubscription.withSyncClaim(
-        subscription.id,
-        claimedUntil,
-        () =>
-          this.models.calendarSubscription.updateChannel(subscription.id, {
-            customChannelId: null,
-            customResourceId: null,
-            channelExpiration: UNSUPPORTED_PUSH_CHANNEL_EXPIRATION,
-          })
-      );
+      await this.models.calendarSubscription.updateChannel(subscription.id, {
+        customChannelId: null,
+        customResourceId: null,
+        channelExpiration: UNSUPPORTED_PUSH_CHANNEL_EXPIRATION,
+      });
       this.logger.log(
         `Calendar subscription ${subscription.id} (${subscription.displayName ?? subscription.externalCalendarId}) does not support push notifications; falling back to polling`
       );
       return;
     }
 
-    await this.models.calendarSubscription.withSyncClaim(
-      subscription.id,
-      claimedUntil,
-      () =>
-        this.models.calendarSubscription.updateChannel(subscription.id, {
-          customChannelId: result.channelId,
-          customResourceId: result.resourceId,
-          channelExpiration: result.expiration ?? null,
-        })
-    );
+    await this.models.calendarSubscription.updateChannel(subscription.id, {
+      customChannelId: result.channelId,
+      customResourceId: result.resourceId,
+      channelExpiration: result.expiration ?? null,
+    });
   }
 
   private async handleSubscriptionSyncFailure(params: {
-    claimedUntil: Date;
     error: unknown;
     subscription: {
       id: string;
@@ -1075,16 +982,13 @@ export class CalendarService {
       syncRetryCount: number;
       customChannelId: string | null;
       customResourceId: string | null;
-      lastSyncAt: Date | null;
     };
     account: CalendarAccount;
     provider: CalendarProvider;
     accessToken?: string;
-    disableOnNotFound?: boolean;
   }) {
-    if (params.disableOnNotFound && this.isNotFoundError(params.error)) {
+    if (this.isSubscriptionMissingError(params.error)) {
       await this.disableSubscription({
-        claimedUntil: params.claimedUntil,
         subscriptionId: params.subscription.id,
         provider: params.provider,
         accessToken: params.accessToken,
@@ -1098,36 +1002,26 @@ export class CalendarService {
     }
 
     if (this.isTokenInvalidError(params.error)) {
-      await this.models.calendarSubscription.withSyncClaim(
-        params.subscription.id,
-        params.claimedUntil,
-        () =>
-          this.models.calendarAccount.invalidateAndPurge(
-            params.account.id,
-            this.formatSyncError(params.error)
-          )
+      await this.models.calendarAccount.invalidateAndPurge(
+        params.account.id,
+        this.formatSyncError(params.error)
       );
       return;
     }
 
     const attempt = params.subscription.syncRetryCount + 1;
     const nextRetryAt = this.calculateFailureRetryAt(attempt);
-    await this.models.calendarSubscription.completeSync(
-      params.subscription.id,
-      params.claimedUntil,
-      {
-        lastSyncAt: params.subscription.lastSyncAt,
-        nextSyncAt: nextRetryAt,
-        syncRetryCount: attempt,
-      }
-    );
+    await this.models.calendarSubscription.updateSync(params.subscription.id, {
+      nextSyncAt: nextRetryAt,
+      syncRetryCount: attempt,
+    });
     this.logger.warn(
       `Calendar sync failed for subscription ${params.subscription.id}, attempt ${attempt}, next retry at ${nextRetryAt.toISOString()}`,
       this.toError(params.error)
     );
   }
 
-  private isNotFoundError(error: unknown) {
+  private isSubscriptionMissingError(error: unknown) {
     if (!(error instanceof CalendarProviderRequestError)) {
       return false;
     }
@@ -1136,7 +1030,6 @@ export class CalendarService {
   }
 
   private async disableSubscription(params: {
-    claimedUntil: Date;
     subscriptionId: string;
     provider: CalendarProvider;
     accessToken?: string;
@@ -1163,21 +1056,25 @@ export class CalendarService {
       }
     }
 
-    await this.models.calendarSubscription.withSyncClaim(
-      params.subscriptionId,
-      params.claimedUntil,
-      () =>
-        this.models.calendarSubscription.disableAndPurge(params.subscriptionId)
+    await this.models.calendarSubscription.disableAndPurge(
+      params.subscriptionId
     );
   }
 
   async enqueueSyncSubscription(
     subscriptionId: string,
-    _reason: 'polling' | 'webhook' | 'on-demand'
+    reason: 'polling' | 'webhook' | 'on-demand'
   ) {
-    await this.models.calendarSubscription.updateSync(subscriptionId, {
-      nextSyncAt: this.now(),
-    });
+    await this.queue.add(
+      'calendar.syncSubscription',
+      {
+        subscriptionId,
+        reason,
+      },
+      {
+        jobId: subscriptionId,
+      }
+    );
   }
 
   private calculateNextSyncAt(base: Date, refreshIntervalMinutes?: number) {

@@ -1,11 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import {
   BlobInvalid,
+  type BlobOutputType,
+  Config,
+  createStorageUploadToken,
+  EventBus,
+  type GetObjectMetadata,
+  OnEvent,
   PROXY_MULTIPART_PATH,
   PROXY_UPLOAD_PATH,
   type PutObjectMetadata,
+  type S3StorageConfig,
   SIGNED_URL_EXPIRED,
+  type StorageProviderConfig,
   URLHelper,
 } from '../../../base';
 import { Models } from '../../../models';
@@ -13,37 +21,69 @@ import type { StorageProviderCapabilities } from '../../../native';
 import { StorageRuntimeProvider } from '../../storage-runtime';
 import { MULTIPART_PART_SIZE } from '../constants';
 
+declare global {
+  interface Events {
+    'workspace.blob.delete': {
+      workspaceId: string;
+      key: string;
+    };
+    'workspace.blobs.updated': {
+      workspaceId: string;
+    };
+  }
+}
+
+type BlobCompleteResult =
+  | { ok: true; metadata: GetObjectMetadata }
+  | {
+      ok: false;
+      reason:
+        | 'not_found'
+        | 'size_mismatch'
+        | 'mime_mismatch'
+        | 'checksum_mismatch'
+        | 'size_too_large';
+    };
+
+type BlobGetResult = {
+  redirectUrl?: string;
+  body?: BlobOutputType;
+  metadata?: GetObjectMetadata;
+};
+
 type UploadURLConfig = {
-  proxyUpload: boolean;
+  signKey?: string;
   urlPrefix?: string;
 };
 
 type UploadProxyConfig = {
+  signKey: string;
   urlPrefix: string;
 };
 
 @Injectable()
 export class WorkspaceBlobStorage {
+  private readonly logger = new Logger(WorkspaceBlobStorage.name);
+
   constructor(
+    private readonly event: EventBus,
     private readonly models: Models,
     private readonly url: URLHelper,
-    private readonly rt: StorageRuntimeProvider
+    private readonly rt: StorageRuntimeProvider,
+    private readonly config: Config
   ) {}
 
-  async putReservation(
-    workspaceId: string,
-    key: string,
-    reservationId: string,
-    blob: Buffer,
-    metadata: PutObjectMetadata
-  ) {
-    const storedMetadata = await this.rt.putObject(
+  async put(workspaceId: string, key: string, blob: Buffer) {
+    const metadata = await this.rt.putObject(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
-      blob,
-      metadata
+      `${workspaceId}/${key}`,
+      blob
     );
-    return storedMetadata;
+    await this.upsert(workspaceId, key, {
+      contentType: metadata.contentType,
+      contentLength: metadata.contentLength,
+      lastModified: metadata.lastModified,
+    });
   }
 
   async capabilities(): Promise<StorageProviderCapabilities> {
@@ -58,7 +98,7 @@ export class WorkspaceBlobStorage {
         serverMediatedOnly: true,
       };
     }
-    if (!config.proxyUpload) {
+    if (!config.signKey) {
       return capabilities;
     }
     return {
@@ -70,22 +110,39 @@ export class WorkspaceBlobStorage {
     };
   }
 
+  async get(
+    workspaceId: string,
+    key: string,
+    signedUrl?: boolean
+  ): Promise<BlobGetResult> {
+    if (signedUrl) {
+      const presigned = await this.rt.presignGet(
+        'blob',
+        `${workspaceId}/${key}`
+      );
+      if (presigned) {
+        return { redirectUrl: presigned.url };
+      }
+    }
+    return this.rt.getObject('blob', `${workspaceId}/${key}`);
+  }
+
   async presignPut(
     workspaceId: string,
     key: string,
-    reservationId: string,
     metadata?: PutObjectMetadata
   ) {
     const config = this.uploadURLConfig();
     if (!config) return;
-    if (config.proxyUpload) {
+    if (config.signKey) {
       return this.createProxyUploadUrl(workspaceId, key, metadata, {
+        signKey: config.signKey,
         urlPrefix: config.urlPrefix ?? this.url.baseUrl,
       });
     }
     const presigned = await this.rt.presignPut(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       metadata
     );
     return config.urlPrefix && presigned
@@ -96,12 +153,11 @@ export class WorkspaceBlobStorage {
   async createMultipartUpload(
     workspaceId: string,
     key: string,
-    reservationId: string,
     metadata?: PutObjectMetadata
   ) {
     return this.rt.createMultipartUpload(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       metadata
     );
   }
@@ -120,8 +176,7 @@ export class WorkspaceBlobStorage {
       uploadId,
       partNumber
     );
-    const reservationId = await this.reservationId(workspaceId, key);
-    if (config.proxyUpload) {
+    if (config.signKey) {
       return this.createProxyMultipartUrl(
         workspaceId,
         key,
@@ -129,13 +184,14 @@ export class WorkspaceBlobStorage {
         partNumber,
         contentLength,
         {
+          signKey: config.signKey,
           urlPrefix: config.urlPrefix ?? this.url.baseUrl,
         }
       );
     }
     const presigned = await this.rt.presignUploadPart(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       uploadId,
       partNumber
     );
@@ -149,10 +205,9 @@ export class WorkspaceBlobStorage {
     key: string,
     uploadId: string
   ) {
-    const reservationId = await this.reservationId(workspaceId, key);
     return this.rt.listMultipartUploadParts(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       uploadId
     );
   }
@@ -163,10 +218,9 @@ export class WorkspaceBlobStorage {
     uploadId: string,
     parts: { partNumber: number; etag: string }[]
   ) {
-    const reservationId = await this.reservationId(workspaceId, key);
     return await this.rt.completeMultipartUpload(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       uploadId,
       parts
     );
@@ -175,12 +229,11 @@ export class WorkspaceBlobStorage {
   async abortMultipartUpload(
     workspaceId: string,
     key: string,
-    uploadId: string,
-    reservationId: string
+    uploadId: string
   ) {
     return await this.rt.abortMultipartUpload(
       'blob',
-      this.reservationObjectKey(workspaceId, key, reservationId),
+      `${workspaceId}/${key}`,
       uploadId
     );
   }
@@ -189,21 +242,126 @@ export class WorkspaceBlobStorage {
     return this.rt.headObject('blob', `${workspaceId}/${key}`);
   }
 
+  async complete(
+    workspaceId: string,
+    key: string,
+    expected: { size: number; mime: string }
+  ): Promise<BlobCompleteResult> {
+    const result = await this.rt.completeWorkspaceBlobUpload(
+      workspaceId,
+      key,
+      expected
+    );
+    if (!result.ok) {
+      return {
+        ok: false,
+        reason: (result.reason ?? 'checksum_mismatch') as Exclude<
+          BlobCompleteResult,
+          { ok: true }
+        >['reason'],
+      };
+    }
+    return {
+      ok: true,
+      metadata: {
+        contentType: result.contentType ?? 'application/octet-stream',
+        contentLength: result.contentLength ?? expected.size,
+        lastModified: new Date(result.lastModifiedMs ?? Date.now()),
+      },
+    };
+  }
+
+  async list(workspaceId: string) {
+    return await this.models.blob.list(workspaceId);
+  }
+
+  async delete(workspaceId: string, key: string, permanently = false) {
+    if (permanently) {
+      await this.rt.deleteObject('blob', `${workspaceId}/${key}`);
+    }
+    await this.models.blob.delete(workspaceId, key, permanently);
+    if (!permanently) {
+      await this.event.emitAsync('workspace.blobs.updated', { workspaceId });
+    }
+  }
+
+  async release(workspaceId: string) {
+    let scanned = 0;
+    let deleted = 0;
+    for (;;) {
+      const result = await this.rt.releaseDeletedBlobs(workspaceId, 1000);
+      scanned += result.scanned;
+      deleted += result.deleted;
+      if (result.scanned < 1000) break;
+    }
+
+    this.logger.log(
+      `released ${deleted}/${scanned} blobs for workspace ${workspaceId}`
+    );
+
+    await this.event.emitAsync('workspace.blobs.updated', { workspaceId });
+  }
+
+  async totalSize(workspaceId: string) {
+    return await this.models.blob.totalSize(workspaceId);
+  }
+
   getAvatarUrl(workspaceId: string, avatarKey: string | null) {
     if (!avatarKey) {
       return undefined;
     }
-    const source = new URLSearchParams({
-      sourceType: 'currentDoc',
-      docId: workspaceId,
+    return this.url.link(`/api/workspaces/${workspaceId}/blobs/${avatarKey}`);
+  }
+
+  private async upsert(
+    workspaceId: string,
+    key: string,
+    meta: GetObjectMetadata
+  ) {
+    await this.models.blob.upsert({
+      workspaceId,
+      key,
+      mime: meta.contentType,
+      size: meta.contentLength,
+      status: 'completed',
+      uploadId: null,
     });
-    return this.url.link(
-      `/api/workspaces/${workspaceId}/blobs/v1/${avatarKey}?${source}`
-    );
+  }
+
+  @OnEvent('workspace.deleted')
+  async onWorkspaceDeleted({ id }: Events['workspace.deleted']) {
+    const blobs = await this.list(id);
+
+    // to reduce cpu time holding
+    blobs.forEach(blob => {
+      this.event.emit('workspace.blob.delete', {
+        workspaceId: id,
+        key: blob.key,
+      });
+    });
+  }
+
+  @OnEvent('workspace.blob.delete')
+  async onDeleteWorkspaceBlob({
+    workspaceId,
+    key,
+  }: Events['workspace.blob.delete']) {
+    await this.delete(workspaceId, key, true);
   }
 
   private uploadURLConfig(): UploadURLConfig | undefined {
-    return this.rt.uploadUrlConfig('blob') ?? undefined;
+    const storage = this.config.storages.blob.storage as StorageProviderConfig;
+    if (storage.provider !== 'cloudflare-r2' && storage.provider !== 'aws-s3') {
+      return;
+    }
+    const usePresignedURL = (storage.config as S3StorageConfig).usePresignedURL;
+    if (!usePresignedURL?.enabled) {
+      return;
+    }
+    return {
+      signKey: usePresignedURL.signKey || undefined,
+      urlPrefix: usePresignedURL.urlPrefix || undefined,
+    };
   }
 
   private createProxyUploadUrl(
@@ -219,13 +377,12 @@ export class WorkspaceBlobStorage {
     }
     const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRED * 1000);
     const expiresAtSeconds = Math.floor(expiresAt.getTime() / 1000);
-    const token = this.rt.signUploadToken(
-      'blob',
+    const token = createStorageUploadToken(
       PROXY_UPLOAD_PATH,
       [workspaceId, key, contentType, contentLength],
-      expiresAtSeconds
+      expiresAtSeconds,
+      proxy.signKey
     );
-    if (!token) throw new BlobInvalid('Upload proxy is unavailable');
     return {
       url: this.linkProxyUrl(proxy.urlPrefix, PROXY_UPLOAD_PATH, {
         workspaceId,
@@ -250,13 +407,12 @@ export class WorkspaceBlobStorage {
   ) {
     const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRED * 1000);
     const expiresAtSeconds = Math.floor(expiresAt.getTime() / 1000);
-    const token = this.rt.signUploadToken(
-      'blob',
+    const token = createStorageUploadToken(
       PROXY_MULTIPART_PATH,
       [workspaceId, key, uploadId, partNumber, contentLength],
-      expiresAtSeconds
+      expiresAtSeconds,
+      proxy.signKey
     );
-    if (!token) throw new BlobInvalid('Upload proxy is unavailable');
     return {
       url: this.linkProxyUrl(proxy.urlPrefix, PROXY_MULTIPART_PATH, {
         workspaceId,
@@ -324,26 +480,5 @@ export class WorkspaceBlobStorage {
       throw new BlobInvalid('Invalid part number');
     }
     return Math.min(MULTIPART_PART_SIZE, record.size - offset);
-  }
-
-  private async reservationId(workspaceId: string, key: string) {
-    const record = await this.models.blob.get(workspaceId, key);
-    if (
-      !record ||
-      record.status !== 'pending' ||
-      record.deletedAt ||
-      !record.reservationId
-    ) {
-      throw new BlobInvalid('Blob upload is not pending');
-    }
-    return record.reservationId;
-  }
-
-  private reservationObjectKey(
-    workspaceId: string,
-    key: string,
-    reservationId: string
-  ) {
-    return `${workspaceId}/.reservations/${reservationId}/${key}`;
   }
 }

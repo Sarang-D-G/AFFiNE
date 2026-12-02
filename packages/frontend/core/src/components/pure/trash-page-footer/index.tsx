@@ -3,7 +3,7 @@ import { ConfirmModal } from '@affine/component/ui/modal';
 import { DocService } from '@affine/core/modules/doc';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
-import { DeletePermanentlyIcon, ResetIcon } from '@blocksuite/icons/rc';
+import { DeleteIcon, ResetIcon } from '@blocksuite/icons/rc';
 import { useService } from '@toeverything/infra';
 import { useCallback, useState } from 'react';
 
@@ -15,34 +15,29 @@ import * as styles from './styles.css';
 
 export const TrashPageFooter = () => {
   const workspace = useService(WorkspaceService).workspace;
+  const docCollection = workspace.docCollection;
   const doc = useService(DocService).doc;
   const t = useI18n();
   const { appSettings } = useAppSettingHelper();
   const { jumpToPage } = useNavigateHelper();
-  const { restoreFromTrash, permanentlyDeletePage } = useBlockSuiteMetaHelper();
+  const { restoreFromTrash } = useBlockSuiteMetaHelper();
   const [open, setOpen] = useState(false);
   const hintText = t['com.affine.cmdk.affine.editor.trash-footer-hint']();
 
   const onRestore = useCallback(() => {
-    restoreFromTrash(doc.id)
-      .then(() => {
-        toast(
-          t['com.affine.toastMessage.restored']({
-            title: doc.meta$.value.title || 'Untitled',
-          })
-        );
+    restoreFromTrash(doc.id);
+    toast(
+      t['com.affine.toastMessage.restored']({
+        title: doc.meta$.value.title || 'Untitled',
       })
-      .catch(error => console.error(error));
+    );
   }, [doc.id, doc.meta$.value.title, restoreFromTrash, t]);
 
   const onConfirmDelete = useCallback(() => {
     jumpToPage(workspace.id, 'all');
-    permanentlyDeletePage(doc.id)
-      ?.then(() => {
-        toast(t['com.affine.toastMessage.permanentlyDeleted']());
-      })
-      .catch(error => console.error(error));
-  }, [jumpToPage, workspace.id, doc.id, permanentlyDeletePage, t]);
+    docCollection.removeDoc(doc.id);
+    toast(t['com.affine.toastMessage.permanentlyDeleted']());
+  }, [jumpToPage, workspace.id, docCollection, doc.id, t]);
 
   const onDelete = useCallback(() => {
     setOpen(true);
@@ -69,7 +64,7 @@ export const TrashPageFooter = () => {
           variant="error"
           onClick={onDelete}
           className={styles.buttonContainer}
-          prefix={<DeletePermanentlyIcon />}
+          prefix={<DeleteIcon />}
           prefixClassName={styles.icon}
         />
       </div>

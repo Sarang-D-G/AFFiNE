@@ -43,8 +43,8 @@ export const ResolveConflictOperations = ({
         confirmButtonOptions: {
           variant: 'error',
         },
-        onConfirm: async () => {
-          await docRecord.moveToTrash();
+        onConfirm: () => {
+          docRecord.moveToTrash();
         },
       });
     },

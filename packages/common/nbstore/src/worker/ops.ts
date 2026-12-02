@@ -14,16 +14,12 @@ import type { AvailableStorageImplementations } from '../impls';
 import type {
   AggregateResult,
   BlobRecord,
-  BlobSource,
   DocClock,
   DocClocks,
   DocDiff,
-  DocLifecycle,
-  DocLifecycleResult,
   DocRecord,
   DocUpdate,
   ListedBlobRecord,
-  PeerWorkspaceState,
   Query,
   SearchResult,
   StorageType,
@@ -59,12 +55,7 @@ interface GroupedWorkerOps {
     getDocTimestamps: [Date | null, DocClocks];
     getDocTimestamp: [string, DocClock | null];
     deleteDoc: [string, void];
-    applyDocLifecycle: [
-      { docId: string; lifecycle: DocLifecycle },
-      DocLifecycleResult,
-    ];
     subscribeDocUpdate: [void, { update: DocRecord; origin?: string }];
-    subscribeDocDelete: [void, string];
     waitForConnected: [void, void];
   };
 
@@ -95,9 +86,6 @@ interface GroupedWorkerOps {
   };
 
   docSync: {
-    workspaceState: [void, PeerWorkspaceState | null];
-    createDoc: [string, DocClock];
-    refreshWorkspaceState: [void, void];
     state: [void, DocSyncState];
     docState: [string, DocSyncDocState];
     waitForSynced: [string | null, void];
@@ -109,8 +97,6 @@ interface GroupedWorkerOps {
     state: [void, BlobSyncState];
     blobState: [string, BlobSyncBlobState];
     downloadBlob: [string, boolean];
-    registerSource: [BlobSource, void];
-    unregisterSource: [BlobSource, void];
     uploadBlob: [{ blob: BlobRecord; force?: boolean }, true];
     fullDownload: [string | null, void];
   };
@@ -132,7 +118,6 @@ interface GroupedWorkerOps {
   };
 
   indexerSync: {
-    docTitles: [void, Record<string, string>];
     state: [void, IndexerSyncState];
     docState: [string, IndexerDocSyncState];
     addPriority: [{ docId: string; priority: number }, boolean];
@@ -220,7 +205,6 @@ export type WorkerManagerOps = {
   'realtime.request': [
     {
       [Op in RealtimeRequestName]: {
-        endpoint?: string;
         op: Op;
         input: RealtimeRequestInputOf<Op>;
         timeoutMs?: number;
@@ -231,13 +215,11 @@ export type WorkerManagerOps = {
   'realtime.subscribe': [
     {
       [Topic in RealtimeTopicName]: {
-        endpoint?: string;
         topic: Topic;
         input: RealtimeTopicInputOf<Topic>;
       };
     }[RealtimeTopicName],
     RealtimeTopicEventOf<RealtimeTopicName> | RealtimeSubscriptionReady,
   ];
-  'realtime.status': [{ endpoint?: string } | void, RealtimeStatus];
-  'realtime.dispose': [{ endpoint: string }, void];
+  'realtime.status': [void, RealtimeStatus];
 };

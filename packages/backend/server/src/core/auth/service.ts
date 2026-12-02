@@ -1,33 +1,18 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import type { UserSession } from '@prisma/client';
+import { Transactional } from '@nestjs-cls/transactional';
 import type { CookieOptions, Request, Response } from 'express';
 import { assign, pick } from 'lodash-es';
 
-import {
-  Cache,
-  Config,
-  EmailAlreadyUsed,
-  EmailVerificationRequired,
-  EventBus,
-  getRequestClientIp,
-  InvalidEmailToken,
-  OnEvent,
-  SameEmailProvided,
-  TooManyRequest,
-  WrongSignInCredentials,
-  WrongSignInMethod,
-} from '../../base';
-import { Models, type User } from '../../models';
-import {
-  BackendRuntimeProvider,
-  type RuntimeQuotaSourceInput,
-} from '../backend-runtime';
+import { Config, OnEvent, SignUpForbidden } from '../../base';
+import { Models, type User, type UserSession } from '../../models';
 import { EntitlementService } from '../entitlement';
+import { Mailer } from '../mail/mailer';
+import type { MailDeliveryMetadata } from '../mail/types';
 import { AuthSessionService } from './auth-session';
-import { resolveCookiePrincipal } from './cookie-session';
 import { createDevUsers } from './dev';
+import type { VerifiedIdentity } from './identity';
 import {
   CSRF_COOKIE_NAME,
   getSessionOptionsFromRequest,
@@ -35,7 +20,6 @@ import {
   USER_COOKIE_NAME,
 } from './input';
 import type { CurrentUser } from './session';
-import type { NativeLoginResult, SessionIssueInput } from './session-issuer';
 
 export function sessionUser(
   user: Pick<
@@ -60,11 +44,9 @@ export class AuthService implements OnApplicationBootstrap {
   constructor(
     private readonly config: Config,
     private readonly models: Models,
+    private readonly mailer: Mailer,
     private readonly authSessions: AuthSessionService,
-    private readonly entitlement: EntitlementService,
-    private readonly cache: Cache,
-    private readonly rt: BackendRuntimeProvider,
-    private readonly event: EventBus
+    private readonly entitlement: EntitlementService
   ) {
     this.cookieOptions = {
       sameSite: 'lax',
@@ -74,143 +56,142 @@ export class AuthService implements OnApplicationBootstrap {
     };
   }
 
+  private getServerName() {
+    return (
+      this.config.server.name ??
+      (env.selfhosted ? 'AFFiNE Self-hosted' : 'AFFiNE Cloud')
+    );
+  }
+
   async onApplicationBootstrap() {
     if (env.dev) {
-      await createDevUsers(this.models, this.entitlement, this.rt);
+      await createDevUsers(this.models, this.entitlement);
     }
   }
 
-  async canSignIn(email: string, req: Request) {
-    if (!env.testing) {
-      const { ttl, ipLimit, emailLimit } = this.config.auth.signInRateLimit;
-      const normalizedEmail = email.toLowerCase();
-      const ip = getRequestClientIp(req);
-
-      const emailAttempts = this.cache.increaseWithTtl(
-        this.signInRateLimitKey('email', normalizedEmail),
-        ttl
-      );
-      const ipAttempts = ip
-        ? this.cache.increaseWithTtl(this.signInRateLimitKey('ip', ip), ttl)
-        : Promise.resolve(0);
-      const [emailCount, ipCount] = await Promise.all([
-        emailAttempts,
-        ipAttempts,
-      ]);
-
-      if (emailCount > emailLimit || ipCount > ipLimit) {
-        throw new TooManyRequest();
-      }
-    }
-
+  async canSignIn(_email: string) {
     // may add more sign-in check later
     return true;
   }
 
-  private signInRateLimitKey(scope: 'email' | 'ip', value: string) {
-    const digest = createHash('sha256').update(value).digest('hex');
-    return `auth:sign-in-rate:${scope}:${digest}`;
-  }
-
-  requestSource(req?: Request): RuntimeQuotaSourceInput {
-    if (!req || !this.config.auth.trustedCloudflareHeaders) {
-      return { trusted: false };
+  /**
+   * @deprecated
+   *
+   * This is a test only helper to quickly signup a user, do not use in production
+   */
+  async signUp(email: string, password: string): Promise<CurrentUser> {
+    if (!env.testing) {
+      throw new SignUpForbidden(
+        'sign up helper is forbidden for non-test environment'
+      );
     }
-    const rawAsn = req.get('x-affine-cf-asn');
-    const asn = rawAsn ? Number(rawAsn) : undefined;
-    return {
-      trusted: true,
-      ip: getRequestClientIp(req),
-      country: req.get('CF-IPCountry')?.trim() || undefined,
-      asn:
-        asn !== undefined &&
-        Number.isSafeInteger(asn) &&
-        asn > 0 &&
-        asn <= 0xffffffff
-          ? asn
-          : undefined,
-      rayId: req.get('CF-Ray')?.trim() || undefined,
-    };
-  }
 
-  async passwordLogin(
-    email: string,
-    password: string,
-    issue: SessionIssueInput
-  ): Promise<NativeLoginResult> {
-    try {
-      return await this.rt.executeAuthSessionCommandV1<NativeLoginResult>({
-        action: 'password_login',
+    return this.models.user
+      .create({
         email,
         password,
-        issue,
-      });
-    } catch (error) {
-      if (String(error).includes('wrong_sign_in_method')) {
-        throw new WrongSignInMethod();
-      }
-      if (String(error).includes('wrong_sign_in_credentials')) {
-        throw new WrongSignInCredentials({ email });
-      }
-      throw error;
-    }
+      })
+      .then(sessionUser);
   }
 
-  async issueUser(userId: string, issue: SessionIssueInput) {
-    return await this.rt.executeAuthSessionCommandV1<NativeLoginResult>({
-      action: 'issue_user',
-      userId,
-      issue,
-    });
+  async signIn(email: string, password: string): Promise<CurrentUser> {
+    return this.models.user.signIn(email, password).then(sessionUser);
+  }
+
+  async verifyPassword(
+    email: string,
+    password: string
+  ): Promise<VerifiedIdentity> {
+    const user = await this.models.user.signIn(email, password);
+    return { userId: user.id, method: 'password' };
   }
 
   async signOut(sessionId: string, userId?: string) {
-    await this.rt.executeAuthSessionCommandV1({
-      action: 'cookie_sign_out',
-      sessionId,
-      userId,
-    });
+    // sign out all users in the session
+    if (!userId) {
+      await this.models.session.deleteSession(sessionId);
+    } else {
+      await this.models.session.deleteUserSessions(userId, sessionId);
+    }
   }
 
   async getUserSession(
     sessionId: string,
     userId?: string
   ): Promise<{ user: CurrentUser; session: UserSession } | null> {
-    const result = await resolveCookiePrincipal(
-      this.rt,
-      sessionId,
+    const sessions = await this.getUserSessions(sessionId);
+    if (!sessions.length) return null;
+
+    let userSession: UserSession | undefined;
+
+    // try read from user provided cookies.userId
+    if (userId) {
+      userSession = sessions.find(s => s.userId === userId);
+    }
+
+    // fallback to the first valid session if user provided userId is invalid
+    if (!userSession) {
+      // checked
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      userSession = sessions.at(-1)!;
+    }
+
+    const user = await this.models.user.get(userSession.userId);
+
+    if (!user) {
+      return null;
+    }
+
+    return { user: sessionUser(user), session: userSession };
+  }
+
+  async getUserSessions(sessionId: string) {
+    return await this.models.session.findUserSessionsBySessionId(sessionId);
+  }
+
+  async createUserSession(
+    userId: string,
+    sessionId?: string,
+    ttl?: number,
+    signInClientVersion?: string
+  ) {
+    return await this.models.session.createOrRefreshUserSession(
       userId,
-      false
+      sessionId,
+      ttl,
+      signInClientVersion
     );
-    return result.status === 'valid'
-      ? { user: result.principal.user, session: result.principal }
-      : null;
   }
 
   async getUserList(sessionId: string) {
-    return await this.rt.executeAuthSessionCommandV1<CurrentUser[]>({
-      action: 'cookie_users',
+    const sessions = await this.models.session.findUserSessionsBySessionId(
       sessionId,
-    });
+      {
+        user: true,
+      }
+    );
+    return sessions.map(({ user }) => sessionUser(user));
+  }
+
+  async createSession() {
+    return await this.models.session.createSession();
+  }
+
+  async getSession(sessionId: string) {
+    return await this.models.session.getSession(sessionId);
   }
 
   async refreshUserSessionIfNeeded(
     res: Response,
     userSession: UserSession,
-    _ttr?: number,
+    ttr?: number,
     refreshClientVersion?: string
   ): Promise<boolean> {
-    const result = await resolveCookiePrincipal(
-      this.rt,
-      userSession.sessionId,
-      userSession.userId,
-      true,
+    const newExpiresAt = await this.models.session.refreshUserSessionIfNeeded(
+      userSession,
+      ttr,
       refreshClientVersion
     );
-    const newExpiresAt =
-      result.status === 'valid' && result.refreshedExpiresAt
-        ? new Date(result.refreshedExpiresAt)
-        : undefined;
     if (!newExpiresAt) {
       // no need to refresh
       return false;
@@ -229,8 +210,14 @@ export class AuthService implements OnApplicationBootstrap {
     return true;
   }
 
+  @Transactional()
   async revokeUserSessions(userId: string, reason = 'security_action') {
-    return await this.authSessions.revokeUserSessions(userId, reason);
+    const authSessions = await this.authSessions.revokeUserSessions(
+      userId,
+      reason
+    );
+    const cookieSessions = await this.models.session.deleteUserSessions(userId);
+    return cookieSessions + authSessions;
   }
 
   @OnEvent('auth.sessions.revoke_requested')
@@ -291,105 +278,139 @@ export class AuthService implements OnApplicationBootstrap {
     return session;
   }
 
-  async prepareSecurityChallenge(
-    kind: 'change_password' | 'set_password' | 'change_email' | 'verify_email',
-    userId: string,
-    callbackUrl: string,
-    source?: RuntimeQuotaSourceInput
-  ) {
-    return await this.securityCommand({
-      action: 'prepare_security_challenge',
-      kind,
-      userId,
-      callbackUrl,
-      source,
+  async changePassword(
+    id: string,
+    newPassword: string
+  ): Promise<Omit<User, 'password'>> {
+    return this.models.user.update(id, { password: newPassword });
+  }
+
+  @Transactional()
+  async changePasswordAndRevokeSessions(id: string, newPassword: string) {
+    const user = await this.changePassword(id, newPassword);
+    await this.revokeUserSessions(id);
+    return user;
+  }
+
+  async changeEmail(
+    id: string,
+    newEmail: string
+  ): Promise<Omit<User, 'password'>> {
+    return this.models.user.update(id, {
+      email: newEmail,
+      emailVerifiedAt: new Date(),
     });
   }
 
-  async prepareVerifyChangeEmail(
-    userId: string,
-    token: string,
+  @Transactional()
+  async changeEmailAndRevokeSessions(id: string, newEmail: string) {
+    const user = await this.changeEmail(id, newEmail);
+    await this.revokeUserSessions(id);
+    return user;
+  }
+
+  async setEmailVerified(id: string) {
+    return await this.models.user.update(id, {
+      emailVerifiedAt: new Date(),
+    });
+  }
+
+  async sendChangePasswordEmail(
     email: string,
     callbackUrl: string,
-    source?: RuntimeQuotaSourceInput
+    metadata?: MailDeliveryMetadata
   ) {
-    return await this.securityCommand({
-      action: 'prepare_verify_change_email',
-      userId,
-      token,
-      email,
-      callbackUrl,
-      source,
+    return await this.mailer.send({
+      name: 'ChangePassword',
+      to: email,
+      props: {
+        url: callbackUrl,
+      },
+      metadata,
     });
   }
-
-  async completePasswordChallenge(
-    userId: string,
-    token: string,
-    password: string
+  async sendSetPasswordEmail(
+    email: string,
+    callbackUrl: string,
+    metadata?: MailDeliveryMetadata
   ) {
-    const result = await this.securityCommand({
-      action: 'complete_password_challenge',
-      userId,
-      token,
-      password,
-    });
-    const user = await this.models.user.get(userId, { withDisabled: true });
-    if (user) this.event.emitDetached('user.updated', user);
-    return result;
-  }
-
-  async completeEmailChallenge(userId: string, token: string, email: string) {
-    const result = await this.securityCommand({
-      action: 'complete_email_challenge',
-      userId,
-      token,
-      email,
-    });
-    const user = await this.models.user.get(userId, { withDisabled: true });
-    if (user) this.event.emitDetached('user.updated', user);
-    return result;
-  }
-
-  async completeVerifyEmailChallenge(userId: string, token: string) {
-    return await this.securityCommand({
-      action: 'complete_verify_email_challenge',
-      userId,
-      token,
+    return await this.mailer.send({
+      name: 'SetPassword',
+      to: email,
+      props: {
+        url: callbackUrl,
+      },
+      metadata,
     });
   }
-
-  async createSecurityUrl(
-    kind: 'change_password' | 'set_password' | 'change_email' | 'verify_email',
-    userId: string,
-    callbackUrl: string
+  async sendChangeEmail(
+    email: string,
+    callbackUrl: string,
+    metadata?: MailDeliveryMetadata
   ) {
-    return await this.securityCommand<string>({
-      action: 'create_security_url',
-      kind,
-      userId,
-      callbackUrl,
+    return await this.mailer.send({
+      name: 'ChangeEmail',
+      to: email,
+      props: {
+        url: callbackUrl,
+      },
+      metadata,
+    });
+  }
+  async sendVerifyChangeEmail(
+    email: string,
+    callbackUrl: string,
+    metadata?: MailDeliveryMetadata
+  ) {
+    return await this.mailer.send({
+      name: 'VerifyChangeEmail',
+      to: email,
+      props: {
+        url: callbackUrl,
+      },
+      metadata,
+    });
+  }
+  async sendVerifyEmail(
+    email: string,
+    callbackUrl: string,
+    metadata?: MailDeliveryMetadata
+  ) {
+    return await this.mailer.send({
+      name: 'VerifyEmail',
+      to: email,
+      props: {
+        url: callbackUrl,
+      },
+      metadata,
+    });
+  }
+  async sendNotificationChangeEmail(email: string) {
+    return await this.mailer.send({
+      name: 'EmailChanged',
+      to: email,
+      props: {
+        to: email,
+      },
     });
   }
 
-  private async securityCommand<T = boolean>(command: Record<string, unknown>) {
-    try {
-      return await this.rt.executeAuthSessionCommandV1<T>(command);
-    } catch (error) {
-      const message = String(error);
-      if (message.includes('email_verification_required'))
-        throw new EmailVerificationRequired();
-      if (
-        message.includes('email_already_used') ||
-        message.includes('users_email_key')
-      )
-        throw new EmailAlreadyUsed();
-      if (message.includes('same_email_provided'))
-        throw new SameEmailProvided();
-      if (message.includes('invalid_email_token'))
-        throw new InvalidEmailToken();
-      if (message.includes('mail_quota_denied')) throw new TooManyRequest();
-      throw error;
-    }
+  async sendSignInEmail(
+    email: string,
+    link: string,
+    otp: string,
+    signUp: boolean,
+    metadata?: MailDeliveryMetadata
+  ) {
+    return await this.mailer.send({
+      name: signUp ? 'SignUp' : 'SignIn',
+      to: email,
+      props: {
+        url: link,
+        otp,
+        serverName: this.getServerName(),
+      },
+      metadata,
+    });
   }
 }

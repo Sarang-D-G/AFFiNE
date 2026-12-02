@@ -107,8 +107,8 @@ export const PageHeaderMenuButton = () => {
       confirmButtonOptions: {
         variant: 'error',
       },
-      async onConfirm() {
-        await doc.moveToTrash();
+      onConfirm() {
+        doc.moveToTrash();
         track.$.navigationPanel.docs.deleteDoc({
           control: 'button',
         });

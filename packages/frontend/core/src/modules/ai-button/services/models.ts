@@ -79,15 +79,12 @@ export class AIModelService extends Service {
       return;
     }
     this.models.value = options.choices.map(choice => {
-      const displayName = choice.displayName.trim();
-      const match = displayName.match(/^([^\s-]+)[\s-]+(.*)$/);
-      const category = match ? match[1] : displayName;
-      const version = match ? match[2].trim() : '';
+      const [category] = choice.displayName.split(' ');
       return {
         id: choice.id,
         name: choice.displayName,
         category,
-        version,
+        version: choice.displayName.slice(category.length + 1),
         available: choice.available,
       };
     });

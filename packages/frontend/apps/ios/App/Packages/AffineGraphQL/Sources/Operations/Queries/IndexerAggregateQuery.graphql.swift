@@ -99,7 +99,6 @@ public class IndexerAggregateQuery: GraphQLQuery {
           ] }
 
           public var key: String { __data["key"] }
-          /// Number of returned sample hits in this bucket
           public var count: Int { __data["count"] }
           /// The hits object
           public var hits: Hits { __data["hits"] }
@@ -165,11 +164,8 @@ public class IndexerAggregateQuery: GraphQLQuery {
             IndexerAggregateQuery.Data.Workspace.Aggregate.Pagination.self
           ] }
 
-          /// Number of results returned in this response, not a global total
           public var count: Int { __data["count"] }
-          /// Whether the provider has more candidates; remaining visible results are not guaranteed
           public var hasMore: Bool { __data["hasMore"] }
-          /// Opaque provider candidate cursor; it does not guarantee complete visible-result pagination
           public var nextCursor: String? { __data["nextCursor"] }
         }
       }

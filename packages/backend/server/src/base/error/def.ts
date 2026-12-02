@@ -14,7 +14,6 @@ export type UserFriendlyErrorBaseType =
   | 'no_permission'
   | 'quota_exceeded'
   | 'authentication_required'
-  | 'service_unavailable'
   | 'internal_server_error';
 
 type ErrorArgType = 'string' | 'number' | 'boolean';
@@ -37,7 +36,6 @@ const BaseTypeToHttpStatusMap: Record<UserFriendlyErrorBaseType, HttpStatus> = {
   no_permission: HttpStatus.FORBIDDEN,
   quota_exceeded: HttpStatus.PAYMENT_REQUIRED,
   authentication_required: HttpStatus.UNAUTHORIZED,
-  service_unavailable: HttpStatus.SERVICE_UNAVAILABLE,
   internal_server_error: HttpStatus.INTERNAL_SERVER_ERROR,
 };
 
@@ -509,12 +507,6 @@ export const USER_FRIENDLY_ERRORS = {
     message: ({ spaceId }) =>
       `You do not have permission to access Space ${spaceId}.`,
   },
-  sync_permission_generation_changed: {
-    type: 'service_unavailable',
-    args: { spaceId: 'string' },
-    message: ({ spaceId }) =>
-      `Permissions for Space ${spaceId} changed during synchronization.`,
-  },
   space_owner_not_found: {
     type: 'internal_server_error',
     args: { spaceId: 'string' },
@@ -544,22 +536,6 @@ export const USER_FRIENDLY_ERRORS = {
     args: { spaceId: 'string', docId: 'string', action: 'string' },
     message: ({ docId, action }) =>
       `You do not have permission to perform ${action} action on doc ${docId}.`,
-  },
-  doc_update_invalid: {
-    type: 'invalid_input',
-    message: 'The document update is invalid.',
-  },
-  doc_update_too_large: {
-    type: 'invalid_input',
-    message: 'The document update exceeds the size limit.',
-  },
-  workspace_sync_unavailable: {
-    type: 'service_unavailable',
-    message: 'Workspace synchronization is temporarily unavailable.',
-  },
-  doc_validation_unavailable: {
-    type: 'service_unavailable',
-    message: 'Document validation is temporarily unavailable.',
   },
   doc_update_blocked: {
     type: 'action_forbidden',
@@ -652,10 +628,6 @@ export const USER_FRIENDLY_ERRORS = {
     type: 'invalid_input',
     message: 'Invalid invitation provided.',
   },
-  invitation_account_mismatch: {
-    type: 'action_forbidden',
-    message: 'This invitation belongs to another account.',
-  },
   no_more_seat: {
     type: 'bad_request',
     args: { spaceId: 'string' },
@@ -671,15 +643,6 @@ export const USER_FRIENDLY_ERRORS = {
   failed_to_checkout: {
     type: 'internal_server_error',
     message: 'Failed to create checkout session.',
-  },
-  purchase_in_progress: {
-    type: 'action_forbidden',
-    message: 'A purchase for this plan is still in progress.',
-  },
-  purchase_needs_verification: {
-    type: 'action_forbidden',
-    message:
-      'This plan has a purchase that needs verification. Review your subscriptions before trying again.',
   },
   invalid_checkout_parameters: {
     type: 'invalid_input',
@@ -1006,25 +969,6 @@ export const USER_FRIENDLY_ERRORS = {
   },
 
   // indexer errors
-  search_index_not_ready: {
-    type: 'service_unavailable',
-    args: { spaceId: 'string' },
-    message: ({ spaceId }) =>
-      `Search index for Space ${spaceId} is not ready yet.`,
-  },
-  search_permission_syncing: {
-    type: 'service_unavailable',
-    message: 'Search permissions are still syncing. Please try again shortly.',
-  },
-  search_provider_unavailable: {
-    type: 'service_unavailable',
-    message: 'Search provider is temporarily unavailable.',
-  },
-  search_index_failed: {
-    type: 'service_unavailable',
-    args: { diagnosticId: 'string' },
-    message: 'Search index is temporarily unavailable.',
-  },
   search_provider_not_found: {
     type: 'resource_not_found',
     message: 'Search provider not found.',

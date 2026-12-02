@@ -14,21 +14,22 @@ import {
 
 @Module({
   imports: [StorageRuntimeModule],
-  providers: [WorkspaceBlobStorage, AvatarStorage, CommentAttachmentStorage],
-  exports: [WorkspaceBlobStorage, AvatarStorage, CommentAttachmentStorage],
+  controllers: [R2UploadController],
+  providers: [
+    WorkspaceBlobStorage,
+    AvatarStorage,
+    CommentAttachmentStorage,
+    StorageBlobJob,
+    BlobUploadCleanupJob,
+  ],
+  exports: [
+    WorkspaceBlobStorage,
+    AvatarStorage,
+    CommentAttachmentStorage,
+    StorageBlobJob,
+  ],
 })
 export class StorageModule {}
 
-@Module({
-  imports: [StorageModule],
-  controllers: [R2UploadController],
-})
-export class StorageApiModule {}
-
-@Module({
-  imports: [StorageModule],
-  providers: [StorageBlobJob, BlobUploadCleanupJob],
-})
-export class StorageWorkerModule {}
-
+export { StorageBlobJob } from './blob-job';
 export { AvatarStorage, CommentAttachmentStorage, WorkspaceBlobStorage };

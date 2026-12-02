@@ -93,8 +93,8 @@ export const useNavigationPanelDocNodeOperations = (
       confirmButtonOptions: {
         variant: 'error',
       },
-      async onConfirm() {
-        await docRecord.moveToTrash();
+      onConfirm() {
+        docRecord.moveToTrash();
         track.$.navigationPanel.docs.deleteDoc({
           control: 'button',
         });

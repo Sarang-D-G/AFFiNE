@@ -1,11 +1,13 @@
 import { Models } from '../../models';
-import { BackendRuntimeProvider } from '../backend-runtime';
+import {
+  SubscriptionRecurring,
+  SubscriptionStatus,
+} from '../../plugins/payment/types';
 import { EntitlementService } from '../entitlement';
 
 export async function createDevUsers(
   models: Models,
-  entitlement: EntitlementService,
-  runtime: BackendRuntimeProvider
+  entitlement: EntitlementService
 ) {
   const devUsers: {
     email: string;
@@ -50,16 +52,17 @@ export async function createDevUsers(
         });
       }
       await models.userFeature.add(devUser.id, 'administrator', name);
-      if (!env.selfhosted) {
-        for (const plan of plans) {
-          await entitlement.upsertAdminGrant({
-            targetType: 'user',
-            targetId: devUser.id,
-            plan,
-          });
-        }
+      for (const plan of plans) {
+        await entitlement.upsertFromCloudSubscription({
+          targetId: devUser.id,
+          plan,
+          recurring: SubscriptionRecurring.Monthly,
+          status: SubscriptionStatus.Active,
+          provider: 'dev',
+          subscriptionId: `dev:${devUser.id}:${plan}`,
+        });
       }
-      if (teamWorkspace && !env.selfhosted) {
+      if (teamWorkspace) {
         const workspaceIds = (
           await models.workspaceUser.getUserActiveRoles(devUser.id)
         ).map(row => row.workspaceId);
@@ -67,24 +70,27 @@ export async function createDevUsers(
         const hasTeamWorkspace = (
           await Promise.all(
             workspaces.map(workspace =>
-              entitlement.hasCommercialWorkspace(workspace.id)
+              entitlement.resolveWorkspaceEntitlement(workspace.id)
             )
           )
-        ).some(Boolean);
+        ).some(resolved => resolved.plan === 'team');
         if (!hasTeamWorkspace) {
           const workspace = await models.workspace.create(devUser.id);
-          await runtime.appendWorkspaceDocUpdatesV1({
-            workspaceId: workspace.id,
+          await models.doc.upsert({
+            spaceId: workspace.id,
             docId: workspace.id,
-            updates: [devWorkspaceBlob],
-            actorUserId: devUser.id,
-            writeIntent: 'update_doc',
+            blob: devWorkspaceBlob,
+            timestamp: Date.now(),
+            editorId: devUser.id,
           });
-          await entitlement.upsertAdminGrant({
-            targetType: 'workspace',
+          await entitlement.upsertFromCloudSubscription({
             targetId: workspace.id,
             plan: 'team',
+            recurring: SubscriptionRecurring.Monthly,
+            status: SubscriptionStatus.Active,
             quantity: 10,
+            provider: 'dev',
+            subscriptionId: `dev:${workspace.id}:team`,
           });
         }
       }

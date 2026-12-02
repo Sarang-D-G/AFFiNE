@@ -7,6 +7,7 @@ import { PermissionModule } from '../../core/permission';
 import { WorkspaceModule } from '../../core/workspaces';
 import { CalendarController } from './controller';
 import { CalendarCronJobs } from './cron';
+import { CalendarJob } from './job';
 import { CalendarOAuthService } from './oauth';
 import { CalendarProviderFactory, CalendarProviders } from './providers';
 import {
@@ -20,15 +21,14 @@ import {
 import { CalendarService } from './service';
 
 @Module({
-  providers: [...CalendarProviders, CalendarProviderFactory, CalendarService],
-  exports: [CalendarProviderFactory, CalendarService],
-})
-class CalendarCoreModule {}
-
-@Module({
-  imports: [AuthModule, PermissionModule, WorkspaceModule, CalendarCoreModule],
+  imports: [AuthModule, PermissionModule, WorkspaceModule],
   providers: [
+    ...CalendarProviders,
+    CalendarProviderFactory,
+    CalendarService,
+    CalendarJob,
     CalendarOAuthService,
+    CalendarCronJobs,
     CalendarServerConfigResolver,
     UserCalendarResolver,
     CalendarAccountResolver,
@@ -39,9 +39,3 @@ class CalendarCoreModule {}
   controllers: [CalendarController],
 })
 export class CalendarModule {}
-
-@Module({
-  imports: [CalendarCoreModule],
-  providers: [CalendarCronJobs],
-})
-export class CalendarWorkerModule {}

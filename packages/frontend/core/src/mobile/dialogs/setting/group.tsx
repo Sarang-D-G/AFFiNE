@@ -27,11 +27,9 @@ export const SettingGroup = forwardRef<HTMLDivElement, SettingGroupProps>(
       <ConfigModal.RowGroup
         {...attrs}
         ref={ref}
-        title={
-          title ? <div className={styles.groupTitle}>{title}</div> : undefined
-        }
+        title={title}
         className={clsx(styles.group, className)}
-        contentClassName={clsx(styles.groupContent, contentClassName)}
+        contentClassName={contentClassName}
         contentStyle={contentStyle}
       >
         {children}

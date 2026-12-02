@@ -25,10 +25,7 @@ import {
   type AggregateResult,
   type AwarenessRecord,
   type BlobRecord,
-  type BlobSource,
   type BlobStorage,
-  type DocLifecycle,
-  type DocLifecycleResult,
   type DocRecord,
   type DocStorage,
   type DocUpdate,
@@ -56,7 +53,6 @@ type RealtimeWorkerClient = {
   call<Op extends RealtimeRequestName>(
     name: 'realtime.request',
     payload: {
-      endpoint?: string;
       op: Op;
       input: RealtimeRequestInputOf<Op>;
       timeoutMs?: number;
@@ -65,7 +61,6 @@ type RealtimeWorkerClient = {
   ob$<Topic extends RealtimeTopicName>(
     name: 'realtime.subscribe',
     payload: {
-      endpoint?: string;
       topic: Topic;
       input: RealtimeTopicInputOf<Topic>;
     }
@@ -78,10 +73,6 @@ function realtimeAbortError(op: RealtimeRequestName) {
   return error;
 }
 
-export interface StoreManagerClientOptions {
-  mergeUpdates?: (updates: Uint8Array[]) => Promise<Uint8Array> | Uint8Array;
-}
-
 export class StoreManagerClient {
   private readonly connections = new Map<
     string,
@@ -91,10 +82,7 @@ export class StoreManagerClient {
     }
   >();
 
-  constructor(
-    private readonly client: OpClient<WorkerManagerOps>,
-    private readonly options?: StoreManagerClientOptions
-  ) {
+  constructor(private readonly client: OpClient<WorkerManagerOps>) {
     this.telemetry = new TelemetryClient(this.client);
     this.realtime = new RealtimeClient(this.client);
   }
@@ -126,7 +114,7 @@ export class StoreManagerClient {
       });
 
     const connection = {
-      store: new StoreClient(client, this.options),
+      store: new StoreClient(client),
       dispose: () => {
         this.client.call('close', closeKey).catch(err => {
           console.error('error closing', err);
@@ -197,12 +185,11 @@ export class RealtimeClient {
   request<Op extends RealtimeRequestName>(
     op: Op,
     input: RealtimeRequestInputOf<Op>,
-    options?: { endpoint?: string; timeoutMs?: number; signal?: AbortSignal }
+    options?: { timeoutMs?: number; signal?: AbortSignal }
   ): Promise<RealtimeRequestOutputOf<Op>> {
     const request = (this.client as unknown as RealtimeWorkerClient).call(
       'realtime.request',
       {
-        endpoint: options?.endpoint,
         op,
         input,
         timeoutMs: options?.timeoutMs,
@@ -228,46 +215,30 @@ export class RealtimeClient {
 
   subscribe<Topic extends RealtimeTopicName>(
     topic: Topic,
-    input: RealtimeTopicInputOf<Topic>,
-    options?: { endpoint?: string }
+    input: RealtimeTopicInputOf<Topic>
   ): Observable<RealtimeTopicEventOf<Topic> | RealtimeSubscriptionReady> {
     return (this.client as unknown as RealtimeWorkerClient).ob$(
       'realtime.subscribe',
       {
-        endpoint: options?.endpoint,
         topic,
         input,
       }
     );
   }
 
-  status(options?: { endpoint?: string }): Promise<RealtimeStatus> {
-    return this.client.call(
-      'realtime.status',
-      options?.endpoint ? { endpoint: options.endpoint } : undefined
-    );
-  }
-
-  dispose(options: { endpoint: string }): Promise<void> {
-    return this.client.call('realtime.dispose', {
-      endpoint: options.endpoint,
-    });
+  status(): Promise<RealtimeStatus> {
+    return this.client.call('realtime.status');
   }
 }
 
 export class StoreClient {
-  constructor(
-    private readonly client: OpClient<WorkerOps>,
-    options?: StoreManagerClientOptions
-  ) {
+  constructor(private readonly client: OpClient<WorkerOps>) {
     this.docStorage = new WorkerDocStorage(this.client);
     this.blobStorage = new WorkerBlobStorage(this.client);
     this.docSync = new WorkerDocSync(this.client);
     this.blobSync = new WorkerBlobSync(this.client);
     this.awarenessSync = new WorkerAwarenessSync(this.client);
-    this.docFrontend = new DocFrontend(this.docStorage, this.docSync, {
-      mergeUpdates: options?.mergeUpdates,
-    });
+    this.docFrontend = new DocFrontend(this.docStorage, this.docSync);
     this.blobFrontend = new BlobFrontend(this.blobStorage, this.blobSync);
     this.awarenessFrontend = new AwarenessFrontend(this.awarenessSync);
     this.indexerSync = new WorkerIndexerSync(this.client);
@@ -332,16 +303,6 @@ class WorkerDocStorage implements DocStorage {
     return this.client.call('docStorage.deleteDoc', docId);
   }
 
-  async applyDocLifecycle(
-    docId: string,
-    lifecycle: DocLifecycle
-  ): Promise<DocLifecycleResult> {
-    return this.client.call('docStorage.applyDocLifecycle', {
-      docId,
-      lifecycle,
-    });
-  }
-
   subscribeDocUpdate(callback: (update: DocRecord, origin?: string) => void) {
     const subscription = this.client
       .ob$('docStorage.subscribeDocUpdate')
@@ -351,13 +312,6 @@ class WorkerDocStorage implements DocStorage {
     return () => {
       subscription.unsubscribe();
     };
-  }
-
-  subscribeDocDelete(callback: (docId: string) => void) {
-    const subscription = this.client
-      .ob$('docStorage.subscribeDocDelete')
-      .subscribe(callback);
-    return () => subscription.unsubscribe();
   }
 
   connection = new WorkerDocConnection(this.client);
@@ -430,16 +384,6 @@ class WorkerBlobConnection extends DummyConnection {
 class WorkerDocSync implements DocSync {
   constructor(private readonly client: OpClient<WorkerOps>) {}
 
-  get workspaceState$() {
-    return this.client.ob$('docSync.workspaceState');
-  }
-  createDoc(docId: string) {
-    return this.client.call('docSync.createDoc', docId);
-  }
-  refreshWorkspaceState() {
-    return this.client.call('docSync.refreshWorkspaceState');
-  }
-
   get state$() {
     return this.client.ob$('docSync.state');
   }
@@ -477,12 +421,6 @@ class WorkerBlobSync implements BlobSync {
 
   downloadBlob(blobId: string): Promise<boolean> {
     return this.client.call('blobSync.downloadBlob', blobId);
-  }
-  registerSource(source: BlobSource): Promise<void> {
-    return this.client.call('blobSync.registerSource', source);
-  }
-  unregisterSource(source: BlobSource): Promise<void> {
-    return this.client.call('blobSync.unregisterSource', source);
   }
   uploadBlob(blob: BlobRecord, force?: boolean): Promise<true> {
     return this.client.call('blobSync.uploadBlob', { blob, force });
@@ -562,9 +500,6 @@ class WorkerAwarenessSync implements AwarenessSync {
 
 class WorkerIndexerSync implements IndexerSync {
   constructor(private readonly client: OpClient<WorkerOps>) {}
-  get docTitles$() {
-    return this.client.ob$('indexerSync.docTitles');
-  }
 
   search<T extends keyof IndexerSchema, const O extends SearchOptions<T>>(
     table: T,

@@ -129,21 +129,30 @@ export const DocPeekViewControls = ({
         nameKey: 'open',
         name: t['com.affine.peek-view-controls.open-doc'](),
         icon: <ExpandFullIcon />,
-        onClick: () => peekView.openInWorkbench(docRef),
+        onClick: () => {
+          workbench.openDoc(docRef);
+          peekView.close(false);
+        },
         enabled: true,
       },
       {
         nameKey: 'new-tab',
         name: t['com.affine.peek-view-controls.open-doc-in-new-tab'](),
         icon: <OpenInNewIcon />,
-        onClick: () => peekView.openInWorkbench(docRef, { at: 'new-tab' }),
+        onClick: () => {
+          workbench.openDoc(docRef, { at: 'new-tab' });
+          peekView.close(false);
+        },
         enabled: true,
       },
       {
         nameKey: 'split-view',
         name: t['com.affine.peek-view-controls.open-doc-in-split-view'](),
         icon: <SplitViewIcon />,
-        onClick: () => peekView.openInWorkbench(docRef, { at: 'beside' }),
+        onClick: () => {
+          workbench.openDoc(docRef, { at: 'beside' });
+          peekView.close(false);
+        },
         enabled: BUILD_CONFIG.isElectron,
       },
       {

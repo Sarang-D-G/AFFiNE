@@ -10,6 +10,7 @@ import { EventBus, NewOwnerIsNotActiveMember, PaginationInput } from '../base';
 import { BaseModel } from './base';
 import { WorkspaceRole, workspaceUserSelect } from './common';
 import {
+  allocateWorkspaceSeats,
   countChargedWorkspaceUsers,
   countWorkspaceUsers,
   findUserActiveWorkspaceRoles,
@@ -72,10 +73,11 @@ export class WorkspaceUserModel extends BaseModel {
         state: 'active',
       },
     });
-    const fallbackRole =
-      oldOwner && (await this.models.workspace.isTeamWorkspace(workspaceId))
-        ? WorkspaceRole.Admin
-        : WorkspaceRole.Collaborator;
+    const fallbackRole = (await this.models.workspace.isTeamWorkspace(
+      workspaceId
+    ))
+      ? WorkspaceRole.Admin
+      : WorkspaceRole.Collaborator;
 
     try {
       await this.models.workspaceMember.setOwner(
@@ -330,7 +332,7 @@ export class WorkspaceUserModel extends BaseModel {
     return active ? workspaceMemberToCompat(active) : null;
   }
 
-  async findOwner(workspaceId: string) {
+  async getOwner(workspaceId: string) {
     const role = await this.db.workspaceMember.findFirst({
       include: {
         user: {
@@ -344,17 +346,11 @@ export class WorkspaceUserModel extends BaseModel {
       },
     });
 
-    return role?.user ?? null;
-  }
-
-  async getOwner(workspaceId: string) {
-    const owner = await this.findOwner(workspaceId);
-
-    if (!owner) {
+    if (!role?.user) {
       throw new Error('Workspace owner not found');
     }
 
-    return owner;
+    return role.user;
   }
 
   async getAdmins(workspaceId: string) {
@@ -495,5 +491,15 @@ export class WorkspaceUserModel extends BaseModel {
       OFFSET ${options.offset}
       LIMIT ${options.first}
     `;
+  }
+
+  @Transactional()
+  async allocateSeats(workspaceId: string, limit: number) {
+    return await allocateWorkspaceSeats(
+      this.db,
+      this.models,
+      workspaceId,
+      limit
+    );
   }
 }

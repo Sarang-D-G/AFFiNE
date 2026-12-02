@@ -16,11 +16,11 @@ import type {
   RealtimeTopicEventOf,
 } from '@affine/realtime';
 import { Entity } from '@toeverything/infra';
-import { type Observable, throwError } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import type { DefaultServerService, WorkspaceServerService } from '../../cloud';
 import { GraphQLService } from '../../cloud/services/graphql';
-import { ServerRealtimeService } from '../../cloud/services/realtime';
+import type { NbstoreService } from '../../storage';
 import type { WorkspaceService } from '../../workspace';
 import type {
   DocComment,
@@ -80,7 +80,8 @@ export class DocCommentStore extends Entity<{
   constructor(
     private readonly workspaceService: WorkspaceService,
     private readonly workspaceServerService: WorkspaceServerService,
-    private readonly defaultServerService: DefaultServerService
+    private readonly defaultServerService: DefaultServerService,
+    private readonly nbstoreService: NbstoreService
   ) {
     super();
   }
@@ -93,10 +94,6 @@ export class DocCommentStore extends Entity<{
 
   private get graphqlService() {
     return this.serverService?.scope.get(GraphQLService);
-  }
-
-  private get realtimeService() {
-    return this.serverService?.scope.get(ServerRealtimeService);
   }
 
   private get currentWorkspaceId() {
@@ -146,15 +143,10 @@ export class DocCommentStore extends Entity<{
   }: {
     after?: string;
   }): Promise<DocCommentChangeListResult> {
-    const realtime = this.realtimeService;
-    if (!realtime) {
-      throw new Error('Realtime service not found');
-    }
-    const commentChanges = await realtime.request('comment.changes.get', {
-      after,
-      workspaceId: this.currentWorkspaceId,
-      docId: this.props.docId,
-    });
+    const commentChanges = await this.nbstoreService.realtime.request(
+      'comment.changes.get',
+      { after, workspaceId: this.currentWorkspaceId, docId: this.props.docId }
+    );
     return {
       changes: commentChanges.changes.map(change => ({
         id: change.id,
@@ -172,11 +164,7 @@ export class DocCommentStore extends Entity<{
   subscribeCommentChanged(): Observable<
     RealtimeTopicEventOf<'comment.changed'> | RealtimeSubscriptionReady
   > {
-    const realtime = this.realtimeService;
-    if (!realtime) {
-      return throwError(() => new Error('Realtime service not found'));
-    }
-    return realtime.subscribe('comment.changed', {
+    return this.nbstoreService.realtime.subscribe('comment.changed', {
       workspaceId: this.currentWorkspaceId,
       docId: this.props.docId,
     });

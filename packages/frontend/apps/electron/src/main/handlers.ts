@@ -28,7 +28,7 @@ export const debugHandlers = {
 
 export const i18nHandlers = {
   changeLanguage: async (_: Electron.IpcMainInvokeEvent, language: string) => {
-    await I18n.changeLanguage(language);
+    return I18n.changeLanguage(language);
   },
 };
 
@@ -104,21 +104,14 @@ export const registerHandlers = () => {
   });
 
   ipcMain.on(AFFINE_API_CHANNEL_NAME, (e, ...args: any[]) => {
-    if (!checkSource(e)) {
-      e.returnValue = undefined;
-      return;
-    }
+    if (!checkSource(e)) return;
 
     handleIpcMessage(e, ...args)
       .then(ret => {
         e.returnValue = ret;
       })
-      .catch(error => {
-        logger.error(
-          `error in sync ipc handler when calling ${args[0]}`,
-          error
-        );
-        e.returnValue = undefined;
+      .catch(() => {
+        // never throw
       });
   });
 };

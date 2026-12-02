@@ -16,7 +16,8 @@ export class UserAvatarController {
 
   @Get('/:id')
   async getAvatar(@Res() res: Response, @Param('id') id: string) {
-    if (!this.storage.isLocalStorage()) {
+    const provider = this.storage.config.storage.provider;
+    if (!['assetpack', 'fs'].includes(provider)) {
       throw new ActionForbidden(
         'Only available when avatar storage provider is fs or assetpack.'
       );

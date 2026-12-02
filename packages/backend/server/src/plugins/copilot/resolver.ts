@@ -17,6 +17,7 @@ import GraphQLUpload from 'graphql-upload/GraphQLUpload.mjs';
 import {
   CallMetric,
   CopilotDocNotFound,
+  CopilotFailedToCreateMessage,
   CopilotSessionNotFound,
   type FileUpload,
   paginate,
@@ -27,11 +28,10 @@ import {
   TooManyRequest,
 } from '../../base';
 import { CurrentUser } from '../../core/auth';
-import { BackendRuntimeProvider } from '../../core/backend-runtime';
-import { DocAction } from '../../core/permission';
+import { DocAction, PermissionAccess } from '../../core/permission';
 import { UserType } from '../../core/user';
 import type { ListSessionOptions, UpdateChatSession } from '../../models';
-import { CopilotAccessService, type CopilotScopeMode } from './access';
+import { llmGetBuiltInRouteOptions } from '../../native';
 import { ByokEntitlementPolicy } from './byok';
 import { CompatHistoryProjector } from './compat/history-projector';
 import { ConversationInboxService } from './conversation/inbox';
@@ -70,7 +70,7 @@ class CreateChatSessionInput {
 @InputType()
 class UpdateChatSessionInput implements Omit<
   UpdateChatSession,
-  'userId' | 'title' | 'workspaceId' | 'personal'
+  'userId' | 'title'
 > {
   @Field(() => String)
   sessionId!: string;
@@ -357,13 +357,12 @@ export class CopilotType {
 @Resolver(() => CopilotType)
 export class CopilotResolver {
   constructor(
-    private readonly access: CopilotAccessService,
+    private readonly ac: PermissionAccess,
     private readonly mutex: RequestMutex,
     private readonly chatSession: ChatSessionService,
     private readonly historyProjector: CompatHistoryProjector,
     private readonly inbox: ConversationInboxService,
-    private readonly entitlement: ByokEntitlementPolicy,
-    private readonly backend: BackendRuntimeProvider
+    private readonly entitlement: ByokEntitlementPolicy
   ) {}
 
   @ResolveField(() => CopilotRouteOptionsType, {
@@ -375,8 +374,11 @@ export class CopilotResolver {
     @CurrentUser() user: CurrentUser,
     @Args('promptName') promptName: string
   ): Promise<CopilotRouteOptionsType | null> {
-    const options = this.backend.getCopilotRouteOptions(promptName);
+    const options = llmGetBuiltInRouteOptions(promptName);
     if (!options) return null;
+    if (env.selfhosted) {
+      return { routeId: options.routeId, defaultTargetId: null, choices: [] };
+    }
     const premium = await this.entitlement.hasAiPlan(user.id);
     return {
       routeId: options.routeId,
@@ -401,35 +403,29 @@ export class CopilotResolver {
     return await this.chatSession.getQuota(user.id);
   }
 
-  private async withPermission<T>(
+  private async assertPermission(
     user: CurrentUser,
     options: { workspaceId?: string | null; docId?: string | null },
-    fallbackAction: DocAction | undefined,
-    sessionIds: string[] | undefined,
-    operation: (
-      scope: { userId: string; workspaceId: string; docId?: string },
-      mode: CopilotScopeMode
-    ) => Promise<T>
+    fallbackAction?: DocAction
   ) {
     const { workspaceId, docId } = options;
     if (!workspaceId) {
       throw new NotFoundException('Workspace not found');
     }
-    const scope = {
-      userId: user.id,
-      workspaceId,
-      docId,
-      action: fallbackAction ?? (docId ? 'Doc.Update' : 'Workspace.Copilot'),
-    } as const;
-    const resolved = {
-      userId: user.id,
-      workspaceId,
-      docId: docId || undefined,
-    };
-    const mode = sessionIds
-      ? await this.access.sessionResource(scope, sessionIds)
-      : await this.access.sessionCollection(scope);
-    return await operation(resolved, mode);
+    if (docId) {
+      await this.ac
+        .user(user.id)
+        .doc({ workspaceId, docId })
+        .allowLocal()
+        .assert(fallbackAction ?? 'Doc.Update');
+    } else {
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .allowLocal()
+        .assert('Workspace.Copilot');
+    }
+    return { userId: user.id, workspaceId, docId: docId || undefined };
   }
 
   @ResolveField(() => CopilotSessionType, {
@@ -441,19 +437,8 @@ export class CopilotResolver {
     @CurrentUser() user: CurrentUser,
     @Args('sessionId') sessionId: string
   ): Promise<CopilotSessionType> {
-    const state = await this.withPermission(
-      user,
-      copilot,
-      undefined,
-      [sessionId],
-      ({ workspaceId }, mode) =>
-        this.chatSession.getMetaState(
-          sessionId,
-          user.id,
-          workspaceId,
-          mode === 'personal'
-        )
-    );
+    await this.assertPermission(user, copilot);
+    const state = await this.chatSession.getMetaState(sessionId);
     if (!state) {
       throw new NotFoundException('Session not found');
     }
@@ -484,26 +469,16 @@ export class CopilotResolver {
       return [];
     }
 
-    const { sessions, mode } = await this.withPermission(
+    const appendOptions = await this.assertPermission(
       user,
-      Object.assign({}, copilot, { docId: maybeDocId }),
-      undefined,
-      undefined,
-      async (appendOptions, mode) => ({
-        sessions: await this.chatSession.listMetaStates(
-          Object.assign({}, options, appendOptions, {
-            personal: mode === 'personal',
-          })
-        ),
-        mode,
-      })
+      Object.assign({}, copilot, { docId: maybeDocId })
     );
-    const appendOptions = {
-      userId: user.id,
-      workspaceId: copilot.workspaceId,
-      docId: maybeDocId,
-    };
-    const projectedSessions = sessions
+
+    const sessions = (
+      await this.chatSession.listMetaStates(
+        Object.assign({}, options, appendOptions)
+      )
+    )
       .map(state =>
         this.historyProjector.projectSession(state, {
           requestUserId: user.id,
@@ -512,19 +487,14 @@ export class CopilotResolver {
       .filter((history): history is Omit<ChatHistory, 'messages'> => !!history);
     if (appendOptions.docId) {
       type Session = Omit<ChatHistory, 'messages'> & { docId: string };
-      const filtered = projectedSessions.filter((s): s is Session => !!s.docId);
-      const accessible = await this.access.filterSessionDocs(
-        {
-          userId: user.id,
-          workspaceId: copilot.workspaceId,
-          action: 'Doc.Update',
-        },
-        filtered,
-        mode
-      );
+      const filtered = sessions.filter((s): s is Session => !!s.docId);
+      const accessible = await this.ac
+        .user(user.id)
+        .workspace(copilot.workspaceId)
+        .docs(filtered, 'Doc.Update');
       return accessible.map(this.transformToSessionType);
     } else {
-      return projectedSessions.map(this.transformToSessionType);
+      return sessions.map(this.transformToSessionType);
     }
   }
 
@@ -541,24 +511,15 @@ export class CopilotResolver {
     const workspaceId = copilot.workspaceId;
     if (!workspaceId) {
       return [];
+    } else {
+      await this.assertPermission(user, { workspaceId, docId }, 'Doc.Read');
     }
 
-    const storedHistories = await this.withPermission(
-      user,
-      { workspaceId, docId },
-      docId ? 'Doc.Read' : undefined,
-      undefined,
-      (_, mode) =>
-        this.chatSession.listStates(
-          Object.assign({}, options, {
-            userId: user.id,
-            workspaceId,
-            docId,
-            personal: mode === 'personal',
-          })
-        )
-    );
-    const histories = storedHistories
+    const histories = (
+      await this.chatSession.listStates(
+        Object.assign({}, options, { userId: user.id, workspaceId, docId })
+      )
+    )
       .map(state =>
         this.historyProjector.projectHistory(state, {
           requestUserId: user.id,
@@ -590,6 +551,8 @@ export class CopilotResolver {
     const workspaceId = copilot.workspaceId;
     if (!workspaceId) {
       return paginate([], 'updatedAt', pagination, 0);
+    } else {
+      await this.assertPermission(user, { workspaceId, docId }, 'Doc.Read');
     }
 
     const finalOptions = Object.assign(
@@ -598,30 +561,9 @@ export class CopilotResolver {
       { userId: user.id, workspaceId, docId },
       { skip: pagination.offset, limit: pagination.first }
     );
-    const [totalCount, stored] = await this.withPermission(
-      user,
-      { workspaceId, docId },
-      docId ? 'Doc.Read' : undefined,
-      undefined,
-      (_, mode) =>
-        Promise.all([
-          this.chatSession.count({
-            ...finalOptions,
-            personal: mode === 'personal',
-          }),
-          options?.withMessages
-            ? this.chatSession.listStates({
-                ...finalOptions,
-                personal: mode === 'personal',
-              })
-            : this.chatSession.listMetaStates({
-                ...finalOptions,
-                personal: mode === 'personal',
-              }),
-        ])
-    );
+    const totalCount = await this.chatSession.count(finalOptions);
     const histories: ChatHistory[] = options?.withMessages
-      ? (stored as Awaited<ReturnType<ChatSessionService['listStates']>>)
+      ? (await this.chatSession.listStates(finalOptions))
           .map(state =>
             this.historyProjector.projectHistory(state, {
               requestUserId: user.id,
@@ -631,9 +573,7 @@ export class CopilotResolver {
             })
           )
           .filter((history): history is ChatHistory => !!history)
-      : (
-          stored as Awaited<ReturnType<ChatSessionService['listMetaStates']>>
-        ).flatMap(state => {
+      : (await this.chatSession.listMetaStates(finalOptions)).flatMap(state => {
           const session = this.historyProjector.projectSession(state, {
             requestUserId: user.id,
           });
@@ -661,26 +601,20 @@ export class CopilotResolver {
     options: CreateChatSessionInput
   ): Promise<string> {
     // permission check based on session type
+    await this.assertPermission(user, options);
+
     const lockFlag = `${COPILOT_LOCKER}:session:${user.id}:${options.workspaceId}`;
     await using lock = await this.mutex.acquire(lockFlag);
     if (!lock) {
       throw new TooManyRequest('Server is busy');
     }
 
-    return await this.withPermission(
-      user,
-      options,
-      undefined,
-      undefined,
-      (_, mode) =>
-        this.chatSession.create({
-          ...options,
-          pinned: options.pinned ?? false,
-          docId: options.docId ?? null,
-          userId: user.id,
-          personal: mode === 'personal',
-        })
-    );
+    return await this.chatSession.create({
+      ...options,
+      pinned: options.pinned ?? false,
+      docId: options.docId ?? null,
+      userId: user.id,
+    });
   }
 
   @Mutation(() => String, {
@@ -706,20 +640,7 @@ export class CopilotResolver {
     options: CreateChatSessionInput
   ): Promise<CopilotHistoriesType> {
     const sessionId = await this.createCopilotSessionInternal(user, options);
-    const mode = await this.access.sessionResource(
-      {
-        userId: user.id,
-        workspaceId: options.workspaceId,
-        docId: options.docId,
-      },
-      [sessionId]
-    );
-    const state = await this.chatSession.getState(
-      sessionId,
-      user.id,
-      options.workspaceId,
-      mode === 'personal'
-    );
+    const state = await this.chatSession.getState(sessionId);
     if (!state) {
       throw new NotFoundException('Session not found');
     }
@@ -750,40 +671,17 @@ export class CopilotResolver {
     @Args({ name: 'options', type: () => UpdateChatSessionInput })
     options: UpdateChatSessionInput
   ): Promise<string> {
-    const scope = await this.chatSession.getOwnedScope(
-      options.sessionId,
-      user.id
-    );
-    if (!scope) {
+    const session = await this.chatSession.get(options.sessionId);
+    if (!session) {
       throw new CopilotSessionNotFound();
     }
-    const initialMode = await this.access.sessionResource(
-      {
-        userId: user.id,
-        workspaceId: scope.workspaceId,
-        docId: scope.docId,
-      },
-      [options.sessionId]
-    );
-    const session = await this.chatSession.getInScope({
-      sessionId: options.sessionId,
-      userId: user.id,
-      workspaceId: scope.workspaceId,
-      personal: initialMode === 'personal',
-    });
-    if (!session) throw new CopilotSessionNotFound();
-    const config = session.config;
+
+    const config = await this.assertPermission(user, session.config);
     const { workspaceId, docId: currentDocId } = config;
     const { docId: newDocId } = options;
     // check permission if the docId is changed
     if (newDocId !== undefined && newDocId !== currentDocId) {
-      await this.withPermission(
-        user,
-        { workspaceId, docId: newDocId },
-        undefined,
-        undefined,
-        async config => config
-      );
+      await this.assertPermission(user, { workspaceId, docId: newDocId });
     }
 
     const lockFlag = `${COPILOT_LOCKER}:session:${user.id}:${workspaceId}`;
@@ -792,15 +690,9 @@ export class CopilotResolver {
       throw new TooManyRequest('Server is busy');
     }
 
-    const mode = await this.access.sessionResource(
-      { userId: user.id, workspaceId, docId: currentDocId },
-      [options.sessionId]
-    );
     return await this.chatSession.update({
       ...options,
       userId: user.id,
-      workspaceId,
-      personal: mode === 'personal',
     });
   }
 
@@ -813,6 +705,7 @@ export class CopilotResolver {
     @Args({ name: 'options', type: () => ForkChatSessionInput })
     options: ForkChatSessionInput
   ): Promise<string> {
+    await this.ac.user(user.id).doc(options).allowLocal().assert('Doc.Update');
     const lockFlag = `${COPILOT_LOCKER}:session:${user.id}:${options.workspaceId}`;
     await using lock = await this.mutex.acquire(lockFlag);
     if (!lock) {
@@ -824,16 +717,9 @@ export class CopilotResolver {
       throw new CopilotDocNotFound({ docId: options.docId });
     }
 
-    const mode = await this.access.sessionCollection({
-      userId: user.id,
-      workspaceId: options.workspaceId,
-      docId: options.docId,
-      action: 'Doc.Update',
-    });
     return await this.chatSession.fork({
       ...options,
       userId: user.id,
-      personal: mode === 'personal',
     });
   }
 
@@ -847,23 +733,31 @@ export class CopilotResolver {
     options: DeleteSessionInput
   ): Promise<string[]> {
     const { workspaceId, docId, sessionIds } = options;
-    if (!sessionIds.length) throw new NotFoundException('Session not found');
-    const mode = await this.access.sessionResource(
-      {
-        userId: user.id,
-        workspaceId,
-        docId,
-        action: docId ? 'Doc.Update' : 'Workspace.Copilot',
-      },
-      sessionIds
-    );
+    if (docId) {
+      await this.ac
+        .user(user.id)
+        .doc({ workspaceId, docId })
+        .allowLocal()
+        .assert('Doc.Update');
+    } else {
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .allowLocal()
+        .assert('Workspace.Copilot');
+    }
+    if (!sessionIds.length) {
+      throw new NotFoundException('Session not found');
+    }
     const lockFlag = `${COPILOT_LOCKER}:session:${user.id}:${workspaceId}`;
     await using lock = await this.mutex.acquire(lockFlag);
-    if (!lock) throw new TooManyRequest('Server is busy');
+    if (!lock) {
+      throw new TooManyRequest('Server is busy');
+    }
+
     return await this.chatSession.cleanup({
       ...options,
       userId: user.id,
-      personal: mode === 'personal',
     });
   }
 
@@ -881,28 +775,11 @@ export class CopilotResolver {
     if (!lock) {
       throw new TooManyRequest('Server is busy');
     }
-    const scope = await this.chatSession.getOwnedScope(
-      options.sessionId,
-      user.id
-    );
-    if (!scope) throw new CopilotSessionNotFound();
-    const mode = await this.access.sessionResource(
-      {
-        userId: user.id,
-        workspaceId: scope.workspaceId,
-        docId: scope.docId,
-        action: scope.docId ? 'Doc.Update' : 'Workspace.Copilot',
-      },
-      [options.sessionId]
-    );
-    const resolved = await this.chatSession.getInScope({
-      sessionId: options.sessionId,
-      userId: user.id,
-      workspaceId: scope.workspaceId,
-      personal: mode === 'personal',
-    });
-    if (!resolved) throw new CopilotSessionNotFound();
-    return await this.inbox.createMessage(user.id, options, resolved, mode);
+    try {
+      return await this.inbox.createMessage(user.id, options);
+    } catch (e: any) {
+      throw new CopilotFailedToCreateMessage(e.message);
+    }
   }
 
   private transformToSessionType(session: Omit<ChatHistory, 'messages'>) {
@@ -914,7 +791,7 @@ export class CopilotResolver {
 @CopilotEnabled()
 @Resolver(() => UserType)
 export class UserCopilotResolver {
-  constructor(private readonly access: CopilotAccessService) {}
+  constructor(private readonly ac: PermissionAccess) {}
 
   @ResolveField(() => CopilotType)
   async copilot(
@@ -922,8 +799,11 @@ export class UserCopilotResolver {
     @Args('workspaceId', { nullable: true }) workspaceId?: string
   ): Promise<CopilotType> {
     if (workspaceId) {
-      await this.access.sessionCollection({ userId: user.id, workspaceId });
-      return { workspaceId };
+      await this.ac
+        .user(user.id)
+        .workspace(workspaceId)
+        .allowLocal()
+        .assert('Workspace.Copilot');
     }
     return { workspaceId: workspaceId || null };
   }

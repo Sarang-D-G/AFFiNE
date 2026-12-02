@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -27,7 +28,7 @@ use super::{BackendRuntime, COPILOT_REQUEST_TIMEOUT, RuntimeError, dispatch, to_
 use crate::{
   llm::{
     CopilotExecuteInput,
-    route::{AuthorizedProviderProfile, AuthorizedRouteTargets, CatalogSlot},
+    route::{AuthorizedProviderProfile, AuthorizedTargetRef, CatalogSlot},
   },
   runtime::BackendRuntimeConfig,
 };
@@ -37,8 +38,8 @@ pub(super) type PreparedCopilotExecution = (
   CatalogSlot,
   ExecutableRequest,
   Vec<AuthorizedProviderProfile>,
-  AuthorizedRouteTargets,
-  Option<Zeroizing<String>>,
+  Vec<AuthorizedTargetRef>,
+  HashMap<String, Zeroizing<String>>,
 );
 
 const STREAM_END: &str = "__AFFINE_COPILOT_STREAM_END__";
@@ -68,7 +69,7 @@ impl BackendRuntime {
     callback: ThreadsafeFunction<String, ()>,
     tool_callback: ThreadsafeFunction<String, PromiseRaw<'static, String>>,
   ) -> Result<CopilotStreamHandle> {
-    let (config, slot, request, profiles, targets, managed_credential) =
+    let (config, slot, request, profiles, candidates, managed_credentials) =
       self.prepare_copilot(input).await.map_err(to_napi_error)?;
     let messages = match &request {
       ExecutableRequest::Chat(request) => request.messages.clone(),
@@ -79,7 +80,7 @@ impl BackendRuntime {
       }
     };
     let mut execution =
-      dispatch::compile_execution(&config, slot, request, &profiles, &targets, managed_credential.as_ref())
+      dispatch::compile_execution(&config, slot, request, &profiles, &candidates, &managed_credentials)
         .map_err(to_napi_error)?;
     let aborted = Arc::new(AtomicBool::new(false));
     let worker_aborted = aborted.clone();
@@ -165,7 +166,7 @@ fn emit_json(
 }
 
 fn transport_error(message: String) -> BackendError {
-  BackendError::Transport { message, context: None }
+  BackendError::Transport { message }
 }
 
 fn execute_tool(

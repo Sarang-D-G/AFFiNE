@@ -18,11 +18,6 @@ import { z } from 'zod';
 import { normalizeSearchText } from '../../../utils/normalize-search-text';
 import type { DocsService } from '../../doc/services/docs';
 import type { WorkspaceService } from '../../workspace';
-import {
-  DOC_SEARCH_LIMIT,
-  type DocSearchResult,
-  searchLinkedRows$,
-} from './linked-row-search';
 
 const IndexedReferenceSchema = ReferenceParamsSchema.extend({
   docId: z.string().min(1),
@@ -122,7 +117,15 @@ export class DocsSearchService extends Service {
   search$(
     query: string,
     prefer: IndexerPreferOptions = 'remote'
-  ): Observable<DocSearchResult[]> {
+  ): Observable<
+    {
+      docId: string;
+      title: string;
+      score: number;
+      blockId?: string;
+      blockContent?: string;
+    }[]
+  > {
     return this.indexer
       .aggregate$(
         'block',
@@ -160,7 +163,7 @@ export class DocsSearchService extends Service {
         'docId',
         {
           pagination: {
-            limit: DOC_SEARCH_LIMIT,
+            limit: 50,
             skip: 0,
           },
           hits: {
@@ -221,16 +224,7 @@ export class DocsSearchService extends Service {
           }
 
           return result;
-        }),
-        switchMap(results =>
-          searchLinkedRows$(
-            this.indexer,
-            query,
-            prefer,
-            results,
-            docId => this.docsService.list.doc$(docId).value?.title$.value ?? ''
-          )
-        )
+        })
       );
   }
 

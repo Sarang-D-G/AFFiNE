@@ -1,7 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
-import { BackendRuntimeEmbeddingService } from '../../../core/backend-runtime';
-import type { CopilotScopeMode } from '../access';
+import { BackendRuntimeEmbeddingJob } from '../../../core/backend-runtime';
 import { type Turn } from '../core';
 import {
   type ModelConditions,
@@ -24,7 +23,7 @@ export class TurnOrchestrator {
     private readonly runtime: CapabilityRuntime,
     private readonly imageResults: ImageResultHost,
     private readonly turnPersistence: TurnPersistence,
-    private readonly embeddings: BackendRuntimeEmbeddingService
+    private readonly embeddings: BackendRuntimeEmbeddingJob
   ) {}
 
   private buildPromptParams(latestTurn?: Turn): Record<string, unknown> {
@@ -217,11 +216,6 @@ export class TurnOrchestrator {
     const finalParams: PromptParams = systemMessage?.params ?? {};
     const hasAttachment =
       !!prepared.session.latestUserTurn?.attachments?.length;
-    if (prepared.scopeMode !== 'canonical') {
-      throw new BadRequestException(
-        "Local workspaces don't support generated images."
-      );
-    }
 
     return {
       messageId: prepared.messageId,
@@ -229,8 +223,8 @@ export class TurnOrchestrator {
       finalMessage,
       stream: this.streamImageResult(
         userId,
+        sessionId,
         prepared.session,
-        prepared.scopeMode,
         selection.conditions,
         hasAttachment,
         finalMessage,
@@ -250,8 +244,8 @@ export class TurnOrchestrator {
 
   private async *streamImageResult(
     userId: string,
+    sessionId: string,
     session: ChatSession,
-    scopeMode: CopilotScopeMode,
     conditions: ModelConditions,
     hasAttachment: boolean,
     finalMessage: ReturnType<ChatSession['finish']>,
@@ -271,9 +265,8 @@ export class TurnOrchestrator {
     )) {
       const handled = await this.imageResults.persistNativeArtifact(
         userId,
-        session.config.workspaceId,
-        artifact,
-        scopeMode
+        sessionId,
+        artifact
       );
       if (handled) {
         attachments.push(handled);

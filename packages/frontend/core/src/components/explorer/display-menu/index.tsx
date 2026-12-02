@@ -122,11 +122,7 @@ export const ExplorerDisplayMenuButton = ({
       }
       {...menuProps}
     >
-      <Button
-        className={className}
-        style={style}
-        data-testid="explorer-display-menu-button"
-      >
+      <Button className={className} style={style}>
         {t['com.affine.explorer.display-menu.button']()}
       </Button>
     </Menu>

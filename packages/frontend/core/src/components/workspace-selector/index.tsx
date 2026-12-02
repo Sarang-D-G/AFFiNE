@@ -1,4 +1,4 @@
-import { Menu, type MenuProps, startViewTransition } from '@affine/component';
+import { Menu, type MenuProps } from '@affine/component';
 import { useNavigateHelper } from '@affine/core/components/hooks/use-navigate-helper';
 import { GlobalContextService } from '@affine/core/modules/global-context';
 import { WorkbenchService } from '@affine/core/modules/workbench';
@@ -164,29 +164,42 @@ export const WorkspaceNavigator = ({
           }
         });
 
-      startViewTransition(() => {
+      if (document.startViewTransition) {
+        document.startViewTransition(() => {
+          closeInactiveViews();
+          jumpToPage(workspaceMetadata.id, 'all');
+          return new Promise(resolve =>
+            setTimeout(resolve, 150)
+          ); /* start transition after 150ms */
+        });
+      } else {
         closeInactiveViews();
         jumpToPage(workspaceMetadata.id, 'all');
-        return new Promise(resolve =>
-          setTimeout(resolve, 150)
-        ); /* start transition after 150ms */
-      }).catch(console.error);
+      }
     },
     [jumpToPage, onSelectWorkspace, workbench]
   );
   const handleCreatedWorkspace = useCallback(
     (payload: { metadata: WorkspaceMetadata; defaultDocId?: string }) => {
       onCreatedWorkspace?.(payload);
-      startViewTransition(() => {
+      if (document.startViewTransition) {
+        document.startViewTransition(() => {
+          if (payload.defaultDocId) {
+            jumpToPage(payload.metadata.id, payload.defaultDocId);
+          } else {
+            jumpToPage(payload.metadata.id, 'all');
+          }
+          return new Promise(resolve =>
+            setTimeout(resolve, 150)
+          ); /* start transition after 150ms */
+        });
+      } else {
         if (payload.defaultDocId) {
           jumpToPage(payload.metadata.id, payload.defaultDocId);
         } else {
           jumpToPage(payload.metadata.id, 'all');
         }
-        return new Promise(resolve =>
-          setTimeout(resolve, 150)
-        ); /* start transition after 150ms */
-      }).catch(console.error);
+      }
     },
     [jumpToPage, onCreatedWorkspace]
   );

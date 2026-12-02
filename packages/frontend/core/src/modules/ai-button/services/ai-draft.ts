@@ -35,8 +35,6 @@ const DEFAULT_VALUE = {
 
 export class AIDraftService extends Service {
   private state: AIDraftState | null = null;
-  private loadingState: Promise<void> | null = null;
-  private writes = Promise.resolve();
 
   constructor(
     private readonly globalStateService: GlobalStateService,
@@ -45,20 +43,19 @@ export class AIDraftService extends Service {
     super();
   }
 
-  setDraft = (data: Partial<AIDraftState>) => {
-    const write = this.writes.then(async () => {
-      const state = await this.getState();
-      const newState = { ...state, ...data };
-      this.state = newState;
-      await this.saveDraft(newState);
-    });
-    this.writes = write.catch(() => undefined);
-    return write;
+  setDraft = async (data: Partial<AIDraftState>) => {
+    const state = await this.getState();
+    const newState = {
+      ...state,
+      ...data,
+    };
+    this.state = newState;
+    await this.saveDraft(newState);
   };
 
   getDraft = async () => {
-    await this.writes;
-    return await this.getState();
+    const state = await this.getState();
+    return state;
   };
 
   private readonly saveDraft = async (state: AIDraftState) => {
@@ -97,6 +94,9 @@ export class AIDraftService extends Service {
   };
 
   private readonly initState = async () => {
+    if (this.state) {
+      return;
+    }
     const draft =
       this.globalStateService.globalState.get<AIDraftGlobal>(AI_DRAFTS_KEY);
     if (draft) {
@@ -113,12 +113,7 @@ export class AIDraftService extends Service {
   };
 
   private readonly getState = async () => {
-    if (!this.state) {
-      this.loadingState ??= this.initState().finally(() => {
-        this.loadingState = null;
-      });
-      await this.loadingState;
-    }
+    await this.initState();
     return this.state as AIDraftState;
   };
 

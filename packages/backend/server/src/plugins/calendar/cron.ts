@@ -1,37 +1,33 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
+import { JobQueue } from '../../base';
 import { Models } from '../../models';
-import { CalendarService } from './service';
 
-const CALENDAR_SYNC_CONCURRENCY = 8;
-const CALENDAR_POLL_BATCHES = 25;
+const CALENDAR_POLL_BATCH_SIZE = 200;
 
 @Injectable()
 export class CalendarCronJobs {
   constructor(
     private readonly models: Models,
-    private readonly calendar: CalendarService
+    private readonly queue: JobQueue
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE, { waitForCompletion: true })
+  @Cron(CronExpression.EVERY_MINUTE)
   async pollAccounts() {
-    for (let batch = 0; batch < CALENDAR_POLL_BATCHES; batch++) {
-      const subscriptions =
-        await this.models.calendarSubscription.claimDueForSync(
-          new Date(),
-          CALENDAR_SYNC_CONCURRENCY
-        );
+    const subscriptions = await this.models.calendarSubscription.listDueForSync(
+      new Date(),
+      CALENDAR_POLL_BATCH_SIZE
+    );
 
-      await Promise.allSettled(
-        subscriptions.map(({ id, claimedUntil }) =>
-          this.calendar.syncSubscription(id, {
-            reason: 'polling',
-            claimedUntil,
-          })
+    await Promise.allSettled(
+      subscriptions.map(({ id }) =>
+        this.queue.add(
+          'calendar.syncSubscription',
+          { subscriptionId: id, reason: 'polling' },
+          { jobId: id }
         )
-      );
-      if (subscriptions.length < CALENDAR_SYNC_CONCURRENCY) break;
-    }
+      )
+    );
   }
 }

@@ -3,9 +3,8 @@
     "name": "Transcript audio",
     "action": "Transcript audio",
     "managedRoute": {
-      "targets": ["transcript-lite"],
-      "premiumTargets": ["transcript"],
-      "operations": ["structured"]
+      "targets": ["gemini-3.7-flash"],
+      "premiumTargets": ["gemini-3.7-flash"]
     },
     "config": {
       "requireContent": false,
@@ -18,9 +17,8 @@
     "name": "Transcript audio structured",
     "action": "Transcript audio structured",
     "managedRoute": {
-      "targets": ["transcript-lite"],
-      "premiumTargets": ["transcript"],
-      "operations": ["structured"]
+      "targets": ["gemini-3.7-flash"],
+      "premiumTargets": ["gemini-3.7-flash"]
     },
     "config": {
       "requireContent": false,
@@ -41,10 +39,7 @@
   {
     "name": "Generate a caption",
     "action": "Generate a caption",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "config": {
       "requireContent": false,
       "requireAttachment": true
@@ -59,10 +54,7 @@
   {
     "name": "Conversation Summary",
     "action": "Conversation Summary",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "config": {
       "requireContent": false
     },
@@ -80,10 +72,7 @@
   {
     "name": "Summary",
     "action": "Summary",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -98,10 +87,7 @@
   {
     "name": "Summary as title",
     "action": "Summary as title",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -116,10 +102,7 @@
   {
     "name": "Summary the webpage",
     "action": "Summary the webpage",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "user",
@@ -130,10 +113,7 @@
   {
     "name": "Explain this",
     "action": "Explain this",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "builtins": ["language"],
     "messages": [
       {
@@ -149,10 +129,7 @@
   {
     "name": "Explain this image",
     "action": "Explain this image",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "config": {
       "requireContent": false,
       "requireAttachment": true
@@ -171,10 +148,7 @@
   {
     "name": "Explain this code",
     "action": "Explain this code",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -189,10 +163,7 @@
   {
     "name": "Translate to",
     "action": "Translate",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "params": {
       "language": {
         "default": "English",
@@ -225,10 +196,7 @@
   {
     "name": "Summarize the meeting structured",
     "action": "Summarize the meeting structured",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["structured"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -243,10 +211,7 @@
   {
     "name": "Summarize the meeting",
     "action": "Summarize the meeting",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -261,10 +226,7 @@
   {
     "name": "Find action for summary",
     "action": "Find action for summary",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -279,10 +241,7 @@
   {
     "name": "Write an article about this",
     "action": "Write an article about this",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -297,10 +256,7 @@
   {
     "name": "Write a twitter about this",
     "action": "Write a twitter about this",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -315,10 +271,7 @@
   {
     "name": "Write a poem about this",
     "action": "Write a poem about this",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -333,10 +286,7 @@
   {
     "name": "Write a blog post about this",
     "action": "Write a blog post about this",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -351,10 +301,7 @@
   {
     "name": "Write outline",
     "action": "Write outline",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -369,10 +316,7 @@
   {
     "name": "Change tone to",
     "action": "Change tone",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "params": {
       "tone": {
         "default": "professional",
@@ -393,10 +337,7 @@
   {
     "name": "Brainstorm ideas about this",
     "action": "Brainstorm ideas about this",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -411,10 +352,7 @@
   {
     "name": "Brainstorm mindmap",
     "action": "Brainstorm mindmap",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -429,10 +367,7 @@
   {
     "name": "Expand mind map",
     "action": "Expand mind map",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -451,10 +386,7 @@
   {
     "name": "Improve writing for it",
     "action": "Improve writing for it",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -469,10 +401,7 @@
   {
     "name": "Improve grammar for it",
     "action": "Improve grammar for it",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -487,10 +416,7 @@
   {
     "name": "Fix spelling for it",
     "action": "Fix spelling for it",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -505,10 +431,7 @@
   {
     "name": "Find action items from it",
     "action": "Find action items from it",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -523,10 +446,7 @@
   {
     "name": "Check code error",
     "action": "Check code error",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -541,10 +461,7 @@
   {
     "name": "Create a presentation",
     "action": "Create a presentation",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -559,10 +476,7 @@
   {
     "name": "Create headings",
     "action": "Create headings",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -577,10 +491,7 @@
   {
     "name": "Make it real",
     "action": "Make it real",
-    "managedRoute": {
-      "targets": ["claude"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["claude-sonnet-4-6"] },
     "messages": [
       {
         "role": "system",
@@ -595,10 +506,7 @@
   {
     "name": "Make it real with text",
     "action": "Make it real with text",
-    "managedRoute": {
-      "targets": ["claude"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["claude-sonnet-4-6"] },
     "messages": [
       {
         "role": "system",
@@ -613,10 +521,7 @@
   {
     "name": "Make it longer",
     "action": "Make it longer",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -631,10 +536,7 @@
   {
     "name": "Make it shorter",
     "action": "Make it shorter",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -649,10 +551,7 @@
   {
     "name": "Continue writing",
     "action": "Continue writing",
-    "managedRoute": {
-      "targets": ["gemini"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gemini-3.7-flash"] },
     "messages": [
       {
         "role": "system",
@@ -667,10 +566,7 @@
   {
     "name": "Section Edit",
     "action": "Section Edit",
-    "managedRoute": {
-      "targets": ["claude"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["claude-sonnet-4-6"] },
     "messages": [
       {
         "role": "system",
@@ -685,10 +581,7 @@
   {
     "name": "Generate image",
     "action": "image",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -699,10 +592,7 @@
   {
     "name": "Convert to Clay style",
     "action": "Convert to Clay style",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -713,10 +603,7 @@
   {
     "name": "Convert to Sketch style",
     "action": "Convert to Sketch style",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -727,10 +614,7 @@
   {
     "name": "Convert to Anime style",
     "action": "Convert to Anime style",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -741,10 +625,7 @@
   {
     "name": "Convert to Pixel style",
     "action": "Convert to Pixel style",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -755,10 +636,7 @@
   {
     "name": "Convert to sticker",
     "action": "Convert to sticker",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -769,10 +647,7 @@
   {
     "name": "Upscale image",
     "action": "Upscale image",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -783,10 +658,7 @@
   {
     "name": "Remove background",
     "action": "Remove background",
-    "managedRoute": {
-      "targets": ["image"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["gpt-image-1"] },
     "messages": [
       {
         "role": "user",
@@ -797,10 +669,7 @@
   {
     "name": "debug:action:fal-teed",
     "action": "fal-teed",
-    "managedRoute": {
-      "targets": ["edge-detection"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["workflowutils/teed"] },
     "messages": [
       {
         "role": "user",
@@ -810,10 +679,7 @@
   },
   {
     "name": "Code Artifact",
-    "managedRoute": {
-      "targets": ["claude"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["claude-sonnet-4-6"] },
     "messages": [
       {
         "role": "system",
@@ -828,41 +694,34 @@
   {
     "name": "Chat With AFFiNE AI",
     "managedRoute": {
-      "targets": ["luna"],
-      "premiumTargets": ["luna"],
+      "targets": ["gpt-5.6-luna"],
+      "premiumTargets": ["gpt-5.6-luna"],
       "selectableTargets": [
         {
           "id": "luna",
-          "target": "luna",
-          "displayName": "GPT-6 Luna",
-          "minimumTier": "standard"
-        },
-        {
-          "id": "haiku",
-          "target": "haiku",
-          "displayName": "Claude Haiku 5.5",
+          "modelId": "gpt-5.6-luna",
+          "displayName": "GPT 5.6 Luna",
           "minimumTier": "standard"
         },
         {
           "id": "terra",
-          "target": "terra",
-          "displayName": "GPT-6.1 Terra",
+          "modelId": "gpt-5.6-terra",
+          "displayName": "GPT 5.6 Terra",
           "minimumTier": "premium"
         },
         {
           "id": "gemini",
-          "target": "gemini",
-          "displayName": "Gemini 4 Hydrogen",
+          "modelId": "gemini-3.7-flash",
+          "displayName": "Gemini 3.7 Flash",
           "minimumTier": "premium"
         },
         {
           "id": "claude",
-          "target": "claude",
-          "displayName": "Claude Sonnet 5.5",
+          "modelId": "claude-sonnet-4-6",
+          "displayName": "Claude Sonnet 4.6",
           "minimumTier": "premium"
         }
-      ],
-      "operations": ["chat"]
+      ]
     },
     "config": {
       "tools": [
@@ -905,10 +764,7 @@
   {
     "name": "mindmap.generate",
     "action": "mindmap.generate",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["structured"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "config": {
       "frequencyPenalty": 0.5,
       "presencePenalty": 0.5,
@@ -933,10 +789,7 @@
   {
     "name": "slides.outline",
     "action": "slides.outline",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["structured"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -955,10 +808,7 @@
   {
     "name": "image.filter.sketch",
     "action": "image.filter.sketch",
-    "managedRoute": {
-      "targets": ["image-filter"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["lora/image-to-image"] },
     "config": {
       "modelName": "stabilityai/stable-diffusion-xl-base-1.0",
       "loras": [
@@ -978,10 +828,7 @@
   {
     "name": "image.filter.clay",
     "action": "image.filter.clay",
-    "managedRoute": {
-      "targets": ["image-filter"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["lora/image-to-image"] },
     "config": {
       "modelName": "stabilityai/stable-diffusion-xl-base-1.0",
       "loras": [
@@ -1001,10 +848,7 @@
   {
     "name": "image.filter.anime",
     "action": "image.filter.anime",
-    "managedRoute": {
-      "targets": ["image-filter"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["lora/image-to-image"] },
     "config": {
       "modelName": "stabilityai/stable-diffusion-xl-base-1.0",
       "loras": [
@@ -1024,10 +868,7 @@
   {
     "name": "image.filter.pixel",
     "action": "image.filter.pixel",
-    "managedRoute": {
-      "targets": ["image-filter"],
-      "operations": ["image"]
-    },
+    "managedRoute": { "targets": ["lora/image-to-image"] },
     "config": {
       "modelName": "stabilityai/stable-diffusion-xl-base-1.0",
       "loras": [
@@ -1052,10 +893,7 @@
   {
     "name": "workflow:presentation:step1",
     "action": "workflow:presentation:step1",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "config": {
       "temperature": 0.7
     },
@@ -1073,10 +911,7 @@
   {
     "name": "workflow:presentation:step2",
     "action": "workflow:presentation:step2",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -1095,10 +930,7 @@
   {
     "name": "workflow:presentation:step4",
     "action": "workflow:presentation:step4",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "messages": [
       {
         "role": "system",
@@ -1122,10 +954,7 @@
   {
     "name": "workflow:brainstorm:step1",
     "action": "workflow:brainstorm:step1",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "config": {
       "temperature": 0.7
     },
@@ -1143,10 +972,7 @@
   {
     "name": "workflow:brainstorm:step2",
     "action": "workflow:brainstorm:step2",
-    "managedRoute": {
-      "targets": ["luna"],
-      "operations": ["chat"]
-    },
+    "managedRoute": { "targets": ["gpt-5.6-luna"] },
     "config": {
       "frequencyPenalty": 0.5,
       "presencePenalty": 0.5,

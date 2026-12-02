@@ -25,8 +25,7 @@ export type Language =
   | 'fa'
   | 'nb-NO'
   | 'kk'
-  | 'tr'
-  | 'hu';
+  | 'tr';
 
 export type LanguageResource = typeof en;
 export const SUPPORTED_LANGUAGES: Record<
@@ -193,11 +192,5 @@ export const SUPPORTED_LANGUAGES: Record<
     originalName: 'Türkçe',
     flagEmoji: '🇹🇷',
     resource: () => import('./tr.json'),
-  },
-  hu: {
-    name: 'Hungarian',
-    originalName: 'Magyar',
-    flagEmoji: '🇭🇺',
-    resource: () => import('./hu.json'),
   },
 };

@@ -31,9 +31,9 @@ export class PriorityQueue<T, K> {
         leftChild = this.heap[leftChildIndex];
         rightChild = this.heap[rightChildIndex];
         if (
-          (swap === -1 &&
+          (swap === null &&
             this._compare(rightChild.priority, element.priority) < 0) ||
-          (swap !== -1 &&
+          (swap !== null &&
             this._compare(rightChild.priority, leftChild.priority) < 0)
         ) {
           swap = rightChildIndex;

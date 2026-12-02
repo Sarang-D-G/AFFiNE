@@ -55,7 +55,7 @@ export const TrashButton = () => {
                     toast(t['com.affine.no-permission']());
                     return;
                   }
-                  await docRecord.moveToTrash();
+                  docRecord.moveToTrash();
                 } catch (error) {
                   console.error(error);
                   const userFriendlyError = UserFriendlyError.fromAny(error);

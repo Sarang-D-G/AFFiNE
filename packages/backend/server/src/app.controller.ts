@@ -2,13 +2,9 @@ import { Controller, Get } from '@nestjs/common';
 
 import { SkipThrottle } from './base';
 import { Public } from './core/auth';
-import { DeploymentType } from './env';
-import { ServerConfigHandle } from './native';
 
 @Controller('/info')
 export class AppController {
-  constructor(private readonly serverConfig: ServerConfigHandle) {}
-
   @SkipThrottle()
   @Public()
   @Get()
@@ -16,10 +12,7 @@ export class AppController {
     return {
       compatibility: env.version,
       message: `AFFiNE ${env.version} Server`,
-      type:
-        this.serverConfig.deploymentType === 'selfhosted'
-          ? DeploymentType.Selfhosted
-          : DeploymentType.Affine,
+      type: env.DEPLOYMENT_TYPE,
       flavor: env.FLAVOR,
     };
   }

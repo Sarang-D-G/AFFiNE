@@ -36,8 +36,6 @@ import { getInternalViewExtensions } from '@blocksuite/affine/extensions/view';
 import { FoundationViewExtension } from '@blocksuite/affine/foundation/view';
 import { InlineCommentViewExtension } from '@blocksuite/affine/inlines/comment';
 import { AffineCanvasTextFonts } from '@blocksuite/affine/shared/services';
-import { BlockStdScope } from '@blocksuite/affine/std';
-import type { Store } from '@blocksuite/affine/store';
 import { LinkedDocViewExtension } from '@blocksuite/affine/widgets/linked-doc/view';
 import type { FrameworkProvider } from '@toeverything/infra';
 import type { TemplateResult } from 'lit';
@@ -64,8 +62,7 @@ type Configure = {
   iconPicker: (framework?: FrameworkProvider) => Configure;
   comment: (
     enableComment?: boolean,
-    framework?: FrameworkProvider,
-    isInPeekView?: boolean
+    framework?: FrameworkProvider
   ) => Configure;
 
   value: ViewExtensionManager;
@@ -349,13 +346,11 @@ class ViewProvider {
 
   private readonly _configureComment = (
     enableComment?: boolean,
-    framework?: FrameworkProvider,
-    isInPeekView?: boolean
+    framework?: FrameworkProvider
   ) => {
     this._manager.configure(CommentViewExtension, {
       enableComment,
       framework,
-      isInPeekView,
     });
 
     this._manager.configure(InlineCommentViewExtension, {
@@ -368,11 +363,4 @@ class ViewProvider {
 
 export function getViewManager() {
   return ViewProvider.getInstance();
-}
-
-export function createBlockStdScope(store: Store) {
-  return new BlockStdScope({
-    store,
-    extensions: getViewManager().config.init().value.get('page'),
-  });
 }

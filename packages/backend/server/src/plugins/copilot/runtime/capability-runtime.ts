@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
+import { Config } from '../../../base/config';
 import { CopilotPromptInvalid } from '../../../base/error/errors.gen';
 import { BackendRuntimeProvider } from '../../../core/backend-runtime';
-import { DocReader } from '../../../core/doc';
 import {
   buildLlmEmbeddingRequest,
   buildLlmImageRequestFromMessages,
@@ -36,7 +36,6 @@ import {
   type PromptMessage,
   type StreamObject,
 } from '../providers/types';
-import type { DocSource } from '../tools/types';
 import {
   buildToolContracts,
   type RequiredStructuredOutputContract,
@@ -46,7 +45,6 @@ import {
   type CopilotRuntimeEvent,
   CopilotRuntimeEventConsumer,
 } from './copilot-runtime-event-consumer';
-import { AttachmentAdmissionHost } from './hosts/attachment-admission';
 import { mapNativeSemanticError } from './native-errors';
 import {
   buildCanonicalNativeRequest,
@@ -54,7 +52,6 @@ import {
   preparePromptMessagesForNativeRequest,
 } from './native-request-runtime';
 import { executeToolCall } from './tool/bridge';
-import { formatDocumentFootnotes } from './tool/footnotes';
 import { NativeProviderAdapter } from './tool/native-adapter';
 import { ToolRuntime } from './tool-runtime';
 
@@ -83,63 +80,22 @@ export class CapabilityRuntime {
     private readonly conversations: ConversationPolicy,
     private readonly tools: ToolRuntime,
     private readonly events: CopilotRuntimeEventConsumer,
-    private readonly attachments: AttachmentAdmissionHost,
-    private readonly docReader: DocReader
+    private readonly config: Config
   ) {}
 
-  private async documentFootnotes(documents: DocSource[]) {
-    const aliases = new Map(
-      await Promise.all(
-        [...new Set(documents.map(document => document.workspace_id))].map(
-          async workspaceId => {
-            const ids = await this.docReader.getDocIdAliases(workspaceId);
-            return [
-              workspaceId,
-              new Map(
-                [...ids].map(([logical, physical]) => [physical, logical])
-              ),
-            ] as const;
-          }
-        )
-      )
-    );
-    return formatDocumentFootnotes(
-      documents.map(document => ({
-        ...document,
-        doc_id:
-          aliases.get(document.workspace_id)?.get(document.doc_id) ??
-          document.doc_id,
-      }))
-    );
-  }
-
-  private async prepareMessages(
-    messages: PromptMessage[],
-    options: RuntimeOptions
-  ) {
-    assertCopilotEnabled(this.backend.copilotEnabled());
-    return await this.attachments.preparePromptMessages(messages, {
-      userId: options.user ?? '',
-      workspaceId: options.workspace ?? '',
-      sessionId: options.session,
-      signal: options.signal,
-    });
-  }
-
   private async access(options: RuntimeOptions) {
-    assertCopilotEnabled(this.backend.copilotEnabled());
+    assertCopilotEnabled(this.config);
     const workspaceId = options.workspace;
     const featureKind = (options.featureKind ?? 'chat') as ByokFeatureKind;
     const coverage = getByokSourceCoverage(featureKind);
-    const [[serverByok, localByok], premium] = await Promise.all([
-      workspaceId && (coverage.server || coverage.local)
-        ? this.entitlement.hasEntitlement(
-            workspaceId,
-            coverage.local ? options.user : undefined
-          )
-        : ([false, false] as const),
-      this.entitlement.hasAiPlan(options.user),
-    ]);
+    const [serverByok, localByok, premium] = workspaceId
+      ? await Promise.all([
+          coverage.server && this.entitlement.hasServerEntitlement(workspaceId),
+          coverage.local &&
+            this.entitlement.hasLocalEntitlement(workspaceId, options.user),
+          this.entitlement.hasAiPlan(options.user),
+        ])
+      : [false, false, await this.entitlement.hasAiPlan(options.user)];
     const routeAllowed =
       options.quotaBackedRoutesAllowed ??
       (!getCopilotFeatureAccess(featureKind).quotaMetered ||
@@ -148,8 +104,8 @@ export class CapabilityRuntime {
     return {
       routeAllowed,
       managedTier: premium ? ('Premium' as const) : ('Standard' as const),
-      serverByok: coverage.server && serverByok,
-      localByok: coverage.local && localByok,
+      serverByok,
+      localByok,
     };
   }
 
@@ -227,7 +183,7 @@ export class CapabilityRuntime {
     const toolSet = await this.tools.getTools(options, '');
     const { request } = await buildCanonicalNativeRequest({
       model: 'route-selected',
-      messages: await this.prepareMessages(messages, options),
+      messages,
       options,
       toolContracts: buildToolContracts(toolSet),
       attachmentCapability,
@@ -301,9 +257,11 @@ export class CapabilityRuntime {
     _filter?: ProviderFilter
   ) {
     const prepared = await this.stream('prompt.text', cond, messages, options);
-    return await new NativeProviderAdapter(() => prepared.stream, {
-      formatDocumentFootnotes: documents => this.documentFootnotes(documents),
-    }).text(prepared.request, options.signal, messages);
+    return await new NativeProviderAdapter(() => prepared.stream).text(
+      prepared.request,
+      options.signal,
+      messages
+    );
   }
 
   async *streamText(
@@ -313,9 +271,11 @@ export class CapabilityRuntime {
     _filter?: ProviderFilter
   ): AsyncIterableIterator<string> {
     const prepared = await this.stream('chat.default', cond, messages, options);
-    yield* new NativeProviderAdapter(() => prepared.stream, {
-      formatDocumentFootnotes: documents => this.documentFootnotes(documents),
-    }).streamText(prepared.request, options.signal, messages);
+    yield* new NativeProviderAdapter(() => prepared.stream).streamText(
+      prepared.request,
+      options.signal,
+      messages
+    );
   }
 
   async *streamObject(
@@ -325,9 +285,11 @@ export class CapabilityRuntime {
     _filter?: ProviderFilter
   ): AsyncIterableIterator<StreamObject> {
     const prepared = await this.stream('chat.default', cond, messages, options);
-    yield* new NativeProviderAdapter(() => prepared.stream, {
-      formatDocumentFootnotes: documents => this.documentFootnotes(documents),
-    }).streamObject(prepared.request, options.signal, messages);
+    yield* new NativeProviderAdapter(() => prepared.stream).streamObject(
+      prepared.request,
+      options.signal,
+      messages
+    );
   }
 
   async generateStructured(
@@ -344,7 +306,7 @@ export class CapabilityRuntime {
     }
     const { request } = await buildCanonicalNativeStructuredRequest({
       model: 'route-selected',
-      messages: await this.prepareMessages(messages, options),
+      messages,
       options,
       responseContract: contract,
       attachmentCapability,
@@ -395,7 +357,7 @@ export class CapabilityRuntime {
   }
 
   async embeddingConfigured(_modelId: string) {
-    return this.backend.copilotEnabled();
+    return this.config.copilot.enabled;
   }
 
   async embed(
@@ -417,7 +379,7 @@ export class CapabilityRuntime {
   }
 
   async rerankConfigured(_modelId: string) {
-    return this.backend.copilotEnabled();
+    return this.config.copilot.enabled;
   }
 
   async rerank(
@@ -446,10 +408,7 @@ export class CapabilityRuntime {
       slot,
       buildLlmImageRequestFromMessages({
         model: 'route-selected',
-        messages: preparePromptMessagesForNativeRequest(
-          await this.prepareMessages(messages, options),
-          true
-        ),
+        messages: preparePromptMessagesForNativeRequest(messages, true),
         options: { quality, seed, modelName, loras },
       }),
       cond,

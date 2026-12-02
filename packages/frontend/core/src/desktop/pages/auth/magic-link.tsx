@@ -77,15 +77,13 @@ export const Component = () => {
       .then(() => {
         const subscription = auth.session.status$.subscribe(status => {
           if (status === 'authenticated') {
-            Promise.resolve(nav(data.redirectUri ?? '/')).catch(console.error);
+            nav(data.redirectUri ?? '/');
             subscription?.unsubscribe();
           }
         });
       })
       .catch(e => {
-        Promise.resolve(
-          nav(`/sign-in?error=${encodeURIComponent(e.message)}`)
-        ).catch(console.error);
+        nav(`/sign-in?error=${encodeURIComponent(e.message)}`);
       });
   }, [auth, data, data.email, data.redirectUri, data.token, nav]);
 

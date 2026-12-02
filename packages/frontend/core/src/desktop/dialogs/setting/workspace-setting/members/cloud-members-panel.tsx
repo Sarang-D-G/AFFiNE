@@ -212,28 +212,19 @@ export const CloudWorkspaceMembersPanel = ({
         setIsMutating(false);
         return;
       }
-      try {
-        const results = await membersService.inviteMembers(uniqueEmails);
-        if (results) {
-          notify({
-            title: t['com.affine.payment.member.team.invite.notify.title']({
-              count: results.length.toString(),
-            }),
-            message: t['Invitation sent hint'](),
-          });
-          setOpenInvite(false);
-          membersService.members.revalidate();
-          workspaceQuotaService.quota.revalidate();
-        }
-      } catch (err) {
-        const error = UserFriendlyError.fromAny(err);
-        notify.error({
-          title: error.name,
-          message: error.message,
+      const results = await membersService.inviteMembers(uniqueEmails);
+      if (results) {
+        notify({
+          title: t['com.affine.payment.member.team.invite.notify.title']({
+            count: results.length.toString(),
+          }),
+          message: t['Invitation sent hint'](),
         });
-      } finally {
-        setIsMutating(false);
+        setOpenInvite(false);
+        membersService.members.revalidate();
+        workspaceQuotaService.quota.revalidate();
       }
+      setIsMutating(false);
     },
     [isTeam, membersService, t, workspaceQuota, workspaceQuotaService.quota]
   );

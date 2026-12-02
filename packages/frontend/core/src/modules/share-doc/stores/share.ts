@@ -5,13 +5,16 @@ import {
   revokePublicPageMutation,
 } from '@affine/graphql';
 import { Store } from '@toeverything/infra';
-import { throwError } from 'rxjs';
 
 import type { WorkspaceServerService } from '../../cloud';
 import { mapRealtimeEnum } from '../../cloud/realtime/enum';
+import type { NbstoreService } from '../../storage';
 
 export class ShareStore extends Store {
-  constructor(private readonly workspaceServerService: WorkspaceServerService) {
+  constructor(
+    private readonly workspaceServerService: WorkspaceServerService,
+    private readonly nbstoreService: NbstoreService
+  ) {
     super();
   }
 
@@ -20,10 +23,7 @@ export class ShareStore extends Store {
     docId: string,
     signal?: AbortSignal
   ) {
-    if (!this.workspaceServerService.server) {
-      throw new Error('No Server');
-    }
-    const { state } = await this.workspaceServerService.server.realtime.request(
+    const { state } = await this.nbstoreService.realtime.request(
       'doc.share-state.get',
       { workspaceId, docId },
       { signal, timeoutMs: 10000 }
@@ -41,16 +41,10 @@ export class ShareStore extends Store {
   }
 
   subscribeShareState(workspaceId: string, docId: string) {
-    if (!this.workspaceServerService.server) {
-      return throwError(() => new Error('No Server'));
-    }
-    return this.workspaceServerService.server.realtime.subscribe(
-      'doc.share-state.changed',
-      {
-        workspaceId,
-        docId,
-      }
-    );
+    return this.nbstoreService.realtime.subscribe('doc.share-state.changed', {
+      workspaceId,
+      docId,
+    });
   }
 
   async enableSharePage(

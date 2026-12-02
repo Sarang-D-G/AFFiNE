@@ -11,11 +11,7 @@ import { GraphQLJSONObject } from 'graphql-scalars';
 
 import { PublicUserType } from '../../core/user';
 import { PublicUser } from '../../models';
-
-export enum SearchTable {
-  block = 'block',
-  doc = 'doc',
-}
+import { SearchTable } from './tables';
 
 export enum SearchQueryType {
   match = 'match',
@@ -296,23 +292,13 @@ export class SearchNodeObjectType {
 
 @ObjectType()
 export class SearchResultPagination {
-  @Field(() => Int, {
-    description:
-      'Number of results returned in this response, not a global total',
-  })
+  @Field(() => Int)
   count!: number;
 
-  @Field(() => Boolean, {
-    description:
-      'Whether the provider has more candidates; remaining visible results are not guaranteed',
-  })
+  @Field(() => Boolean)
   hasMore!: boolean;
 
-  @Field(() => String, {
-    nullable: true,
-    description:
-      'Opaque provider candidate cursor; it does not guarantee complete visible-result pagination',
-  })
+  @Field(() => String, { nullable: true })
   nextCursor?: string;
 }
 
@@ -336,9 +322,7 @@ export class AggregateBucketObjectType {
   @Field(() => String)
   key!: string;
 
-  @Field(() => Int, {
-    description: 'Number of returned sample hits in this bucket',
-  })
+  @Field(() => Int)
   count!: number;
 
   @Field(() => AggregateBucketHitsObjectType, {

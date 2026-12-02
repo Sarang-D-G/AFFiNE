@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
-import { BadRequest, type FileUpload, sniffMime } from '../../../base';
+import {
+  type FileUpload,
+  ImageFormatNotSupported,
+  sniffMime,
+} from '../../../base';
+import { PermissionAccess } from '../../../core/permission';
+import { Models } from '../../../models';
 import { processImage } from '../../../native';
-import { CopilotAccessService, type CopilotScopeMode } from '../access';
 import { CompatSubmissionStore } from '../compat/submission-store';
 import type { PromptMessage } from '../providers/types';
-import type { ChatSessionService } from '../session';
+import { ChatSessionService } from '../session';
 import { CopilotStorage } from '../storage';
 
 const COPILOT_IMAGE_MAX_EDGE = 1536;
@@ -24,28 +29,31 @@ type CreateInboxMessage = {
 @Injectable()
 export class ConversationInboxService {
   constructor(
-    private readonly access: CopilotAccessService,
+    private readonly chatSession: ChatSessionService,
+    private readonly ac: PermissionAccess,
+    private readonly models: Models,
     private readonly storage: CopilotStorage,
     private readonly submissions: CompatSubmissionStore
   ) {}
 
   async createMessage(
     userId: string,
-    options: CreateInboxMessage,
-    resolvedSession: NonNullable<
-      Awaited<ReturnType<ChatSessionService['get']>>
-    >,
-    mode: CopilotScopeMode
+    options: CreateInboxMessage
   ): Promise<string> {
-    const session = resolvedSession;
+    const session = await this.chatSession.get(options.sessionId);
+    if (!session || session.config.userId !== userId) {
+      throw new BadRequestException('Session not found');
+    }
 
     const attachments: PromptMessage['attachments'] = options.attachments || [];
-    const blobInputs = options.blob ? [options.blob] : options.blobs || [];
+    const blobs = await Promise.all(
+      options.blob ? [options.blob] : options.blobs || []
+    );
 
     const focusSelectors = options.params?.focusSelectors;
     const hasWorkspaceContext =
       attachments.length > 0 ||
-      blobInputs.length > 0 ||
+      blobs.length > 0 ||
       (Array.isArray(options.params?.scopeSelectors) &&
         options.params.scopeSelectors.length > 0) ||
       (Array.isArray(options.params?.preferredSourceIds) &&
@@ -53,16 +61,25 @@ export class ConversationInboxService {
       (focusSelectors === undefined
         ? session.config.focus.selectors.length > 0
         : Array.isArray(focusSelectors) && focusSelectors.length > 0);
-    if (hasWorkspaceContext && mode !== 'canonical') {
-      throw new BadRequest(
+    if (
+      hasWorkspaceContext &&
+      !(await this.models.workspace.get(session.config.workspaceId))
+    ) {
+      throw new BadRequestException(
         "Local workspaces don't support attachments or references."
       );
     }
 
-    const blobs = await Promise.all(blobInputs);
+    if (blobs.length) {
+      await this.ac
+        .user(userId)
+        .workspace(session.config.workspaceId)
+        .allowLocal()
+        .assert('Workspace.Blobs.Write');
+    }
 
     for (const blob of blobs) {
-      const uploaded = await this.storage.handleUpload(blob);
+      const uploaded = await this.storage.handleUpload(userId, blob);
       const detectedMime =
         sniffMime(uploaded.buffer, blob.mimetype)?.toLowerCase() ||
         blob.mimetype;
@@ -77,58 +94,29 @@ export class ConversationInboxService {
             true
           );
           attachmentMimeType = 'image/webp';
-        } catch (error) {
-          if (
-            error instanceof Error &&
-            'code' in error &&
-            error.code === 'InvalidArg'
-          ) {
-            throw new BadRequest(`Invalid image: ${error.message}`);
-          }
-          throw error;
+        } catch {
+          throw new ImageFormatNotSupported({ format: detectedMime });
         }
       }
 
       const filename = createHash('sha256')
         .update(attachmentBuffer)
         .digest('base64url');
-      const terminalMode = await this.access.sessionResource(
-        {
-          userId,
-          workspaceId: session.config.workspaceId,
-          docId: session.config.docId,
-          action: session.config.docId ? 'Doc.Update' : 'Workspace.Copilot',
-        },
-        [options.sessionId]
-      );
-      if (terminalMode !== 'canonical') {
-        throw new BadRequest(
-          "Local workspaces don't support attachments or references."
-        );
-      }
-      await this.storage.putSessionAttachment(
+      const attachment = await this.storage.put(
         userId,
         session.config.workspaceId,
         filename,
-        attachmentBuffer,
-        attachmentMimeType
+        attachmentBuffer
       );
       attachments.push({
         kind: 'url',
-        url: this.storage.sessionAttachmentUrl(
-          options.sessionId,
-          session.config.workspaceId,
-          filename,
-          blob.filename
-        ),
+        url: attachment,
         mimeType: attachmentMimeType,
         fileName: blob.filename,
       });
     }
 
     return await this.submissions.create({
-      userId,
-      workspaceId: session.config.workspaceId,
       sessionId: options.sessionId,
       content: options.content,
       attachments,

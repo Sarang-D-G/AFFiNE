@@ -1,14 +1,13 @@
 import { ObjectPool, Service } from '@toeverything/infra';
 
 import { WorkspaceProfile } from '../entities/profile';
-import { type WorkspaceMetadata, workspaceMetadataKey } from '../metadata';
+import type { WorkspaceMetadata } from '../metadata';
 
 export class WorkspaceProfileService extends Service {
   pool = new ObjectPool<string, WorkspaceProfile>();
 
   getProfile = (metadata: WorkspaceMetadata): WorkspaceProfile => {
-    const key = workspaceMetadataKey(metadata);
-    const exists = this.pool.get(key);
+    const exists = this.pool.get(metadata.id);
     if (exists) {
       return exists.obj;
     }
@@ -17,6 +16,6 @@ export class WorkspaceProfileService extends Service {
       metadata,
     });
 
-    return this.pool.put(key, profile).obj;
+    return this.pool.put(metadata.id, profile).obj;
   };
 }

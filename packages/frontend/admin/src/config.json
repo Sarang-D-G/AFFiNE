@@ -8,8 +8,52 @@
   "crypto": {
     "privateKey": {
       "type": "String",
-      "desc": "Private key for Node signing and encryption plus native runtime identity.",
+      "desc": "The private key for used by the crypto module to create signed tokens or encrypt data.",
       "env": "AFFINE_PRIVATE_KEY"
+    }
+  },
+  "job": {
+    "queue": {
+      "type": "Object",
+      "desc": "The config for job queues",
+      "link": "https://api.docs.bullmq.io/interfaces/v5.QueueOptions.html"
+    },
+    "worker": {
+      "type": "Object",
+      "desc": "The config for job workers",
+      "link": "https://api.docs.bullmq.io/interfaces/v5.WorkerOptions.html"
+    },
+    "queues.copilot": {
+      "type": "Object",
+      "desc": "The config for copilot job queue"
+    },
+    "queues.calendar": {
+      "type": "Object",
+      "desc": "The config for calendar job queue"
+    },
+    "queues.doc": {
+      "type": "Object",
+      "desc": "The config for doc job queue"
+    },
+    "queues.indexer": {
+      "type": "Object",
+      "desc": "The config for indexer job queue"
+    },
+    "queues.notification": {
+      "type": "Object",
+      "desc": "The config for notification job queue"
+    },
+    "queues.nightly": {
+      "type": "Object",
+      "desc": "The config for nightly job queue"
+    },
+    "queues.backendRuntime": {
+      "type": "Object",
+      "desc": "The config for backend runtime job queue"
+    },
+    "queues.inviteAbuse": {
+      "type": "Object",
+      "desc": "The config for invite abuse disposition job queue"
     }
   },
   "throttle": {
@@ -27,61 +71,69 @@
     }
   },
   "auth": {
+    "allowSignup": {
+      "type": "Boolean",
+      "desc": "Whether allow new registrations."
+    },
+    "allowSignupForOauth": {
+      "type": "Boolean",
+      "desc": "Whether allow new registrations via configured oauth."
+    },
+    "requireEmailDomainVerification": {
+      "type": "Boolean",
+      "desc": "Whether require email domain record verification before accessing restricted resources."
+    },
+    "requireEmailVerification": {
+      "type": "Boolean",
+      "desc": "Whether require email verification before accessing restricted resources(not implemented)."
+    },
+    "newAccountShareActionDelay": {
+      "type": "Number",
+      "desc": "Minimum account age in seconds before new accounts can invite members or create share links."
+    },
     "trustedCloudflareHeaders": {
       "type": "Boolean",
       "desc": "Whether request abuse source facts should trust Cloudflare headers from the origin edge."
     },
-    "signInRateLimit": {
-      "type": "Object",
-      "desc": "Limits for sign-in attempts shared through Redis by source IP and email. ttl is measured in milliseconds."
+    "inviteQuotaShadowMode": {
+      "type": "Boolean",
+      "desc": "Whether workspace invite quota should record would-block decisions without rejecting requests or executing abuse actions."
+    },
+    "inviteQuotaFailOpenOnRuntimeError": {
+      "type": "Boolean",
+      "desc": "Whether workspace invite quota should fail open when native runtime admission is unavailable. Keep disabled for production."
     },
     "passwordRequirements": {
       "type": "Object",
       "desc": "The password strength requirements when set new password."
     },
-    "allowSignup": {
-      "type": "Boolean",
-      "desc": "Allow new registrations."
-    },
-    "allowSignupForOauth": {
-      "type": "Boolean",
-      "desc": "Allow new registrations through configured OAuth providers."
-    },
-    "requireEmailDomainVerification": {
-      "type": "Boolean",
-      "desc": "Require email domain verification for restricted resources."
-    },
-    "newAccountActionDelay": {
-      "type": "Number",
-      "desc": "Minimum account age in seconds for invites and document publishing."
-    },
     "session.ttl": {
       "type": "Number",
-      "desc": "Application auth expiration in seconds."
+      "desc": "Application auth expiration time in seconds."
     },
     "session.ttr": {
       "type": "Number",
-      "desc": "Application auth refresh interval in seconds."
+      "desc": "Application auth time to refresh in seconds."
     },
     "token.accessTokenTtl": {
       "type": "Number",
-      "desc": "Access JWT expiration in seconds."
+      "desc": "Access JWT expiration time in seconds."
     },
     "token.refreshIdleTtl": {
       "type": "Number",
-      "desc": "Refresh session inactivity expiration in seconds."
+      "desc": "Auth refresh session inactivity expiration in seconds."
     },
     "token.refreshAbsoluteTtl": {
       "type": "Number",
-      "desc": "Refresh session absolute expiration in seconds."
+      "desc": "Auth refresh session absolute expiration in seconds."
     },
     "token.refreshGracePeriod": {
       "type": "Number",
-      "desc": "Refresh rotation concurrency grace period in seconds."
+      "desc": "One-use refresh rotation concurrency grace period in seconds."
     },
     "token.refreshRetention": {
       "type": "Number",
-      "desc": "Expired refresh generation retention in seconds."
+      "desc": "Retention for expired auth refresh generations in seconds."
     }
   },
   "mailer": {
@@ -166,6 +218,10 @@
     }
   },
   "doc": {
+    "experimental.yocto": {
+      "type": "Boolean",
+      "desc": "Use `y-octo` to merge updates at the same time when merging using Yjs."
+    },
     "history.interval": {
       "type": "Number",
       "desc": "The minimum time interval in milliseconds of creating a new history snapshot when doc get updated."
@@ -242,6 +298,13 @@
       "desc": "Whether allow guest users to create demo workspaces."
     }
   },
+  "docService": {
+    "endpoint": {
+      "type": "String",
+      "desc": "The endpoint of the doc service.",
+      "env": "DOC_SERVICE_ENDPOINT"
+    }
+  },
   "telemetry": {
     "allowedOrigin": {
       "type": "Array",
@@ -302,6 +365,10 @@
     }
   },
   "copilot": {
+    "enabled": {
+      "type": "Boolean",
+      "desc": "Enable AI features. Workspace owners configure provider keys in Workspace Settings → Integrations → AI BYOK."
+    },
     "unsplash": {
       "type": "Object",
       "desc": "The config for the unsplash key."
@@ -310,9 +377,9 @@
       "type": "Object",
       "desc": "The config for the exa web search key."
     },
-    "enabled": {
-      "type": "Boolean",
-      "desc": "Enable AI features. Workspace owners configure provider keys in Workspace Settings → Integrations → AI BYOK."
+    "storage": {
+      "type": "Object",
+      "desc": "The config for the storage provider."
     },
     "byok.enabled": {
       "type": "Boolean",
@@ -329,36 +396,44 @@
     "byok.allowPrivateEndpoint": {
       "type": "Boolean",
       "desc": "Whether workspace BYOK custom endpoints may resolve to private network targets. Enabling this allows workspace owners and admins to send provider probe requests to the private network."
-    },
-    "storage": {
-      "type": "Object",
-      "desc": "The config for the storage provider."
     }
   },
   "indexer": {
     "enabled": {
       "type": "Boolean",
-      "desc": "Enable the indexer."
+      "desc": "Enable indexer plugin",
+      "env": "AFFINE_INDEXER_ENABLED"
     },
     "provider.type": {
       "type": "String",
-      "desc": "Search provider type."
+      "desc": "Indexer search service provider name",
+      "env": "AFFINE_INDEXER_SEARCH_PROVIDER"
     },
     "provider.endpoint": {
       "type": "String",
-      "desc": "Remote search provider endpoint."
+      "desc": "Indexer search service endpoint",
+      "env": "AFFINE_INDEXER_SEARCH_ENDPOINT"
     },
     "provider.apiKey": {
       "type": "String",
-      "desc": "Remote search provider API key."
+      "desc": "Indexer search service api key. Optional for elasticsearch",
+      "link": "https://www.elastic.co/guide/server/current/api-key.html",
+      "env": "AFFINE_INDEXER_SEARCH_API_KEY"
     },
     "provider.username": {
       "type": "String",
-      "desc": "Remote search provider username."
+      "desc": "Indexer search service auth username, if not set, basic auth will be disabled. Optional for elasticsearch",
+      "link": "https://www.elastic.co/guide/en/elasticsearch/reference/current/http-clients.html",
+      "env": "AFFINE_INDEXER_SEARCH_USERNAME"
     },
     "provider.password": {
       "type": "String",
-      "desc": "Remote search provider password."
+      "desc": "Indexer search service auth password, if not set, basic auth will be disabled. Optional for elasticsearch",
+      "env": "AFFINE_INDEXER_SEARCH_PASSWORD"
+    },
+    "autoIndex.batchSize": {
+      "type": "Number",
+      "desc": "Number of workspaces automatically indexed per batch"
     }
   },
   "oauth": {
@@ -384,21 +459,23 @@
     }
   },
   "payment": {
+    "enabled": {
+      "type": "Boolean",
+      "desc": "Whether enable payment plugin"
+    },
     "showLifetimePrice": {
       "type": "Boolean",
       "desc": "Whether enable lifetime price and allow user to pay for it."
     },
-    "enabled": {
-      "type": "Boolean",
-      "desc": "Whether to enable payment integration."
-    },
     "stripe": {
       "type": "Object",
-      "desc": "Stripe SDK options and credentials."
+      "desc": "Stripe sdk options and credentials",
+      "link": "https://docs.stripe.com/api"
     },
     "revenuecat": {
       "type": "Object",
-      "desc": "RevenueCat integration configuration."
+      "desc": "RevenueCat integration configs",
+      "link": "https://www.revenuecat.com/docs/"
     }
   },
   "worker": {

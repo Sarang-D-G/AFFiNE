@@ -8,7 +8,7 @@ import isMobile from 'is-mobile';
 
 import { Config, getRequestTrackerId, metrics } from '../../base';
 import { Models } from '../../models';
-import { type DocPreviewExposure, htmlSanitize } from '../../native';
+import { htmlSanitize } from '../../native';
 import { Public } from '../auth';
 import { DocReader } from '../doc';
 import { PermissionService } from '../permission';
@@ -88,7 +88,6 @@ export class DocRendererController {
         : this.webAssets;
 
     let opts: RenderOptions | null = null;
-    let previewExposure: DocPreviewExposure = 'denied';
     // /workspace/:workspaceId/{:docId | staticPaths}
     const [, , workspaceId, sub, ...rest] = req.path.split('/');
     const isWorkspace =
@@ -100,10 +99,9 @@ export class DocRendererController {
       req.accepts().some(t => markdownType.has(t.toLowerCase()))
     ) {
       try {
-        const docId = await this.doc.resolveStorageDocId(workspaceId, sub);
         const canReadMarkdown = await this.permission.canDoc({
           workspaceId,
-          docId,
+          docId: sub,
           action: 'Doc.Read',
         });
         if (!canReadMarkdown) {
@@ -111,11 +109,7 @@ export class DocRendererController {
           return;
         }
 
-        const markdown = await this.doc.getDocMarkdown(
-          workspaceId,
-          docId,
-          false
-        );
+        const markdown = await this.doc.getDocMarkdown(workspaceId, sub, false);
         if (markdown) {
           res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
           res.send(markdown.markdown);
@@ -132,15 +126,9 @@ export class DocRendererController {
     // /:workspaceId/:docId
     if (isWorkspace) {
       try {
-        if (isDocPath) {
-          const preview = await this.getPageContent(workspaceId, sub);
-          opts = preview.options;
-          previewExposure = preview.exposure;
-        } else {
-          const preview = await this.getWorkspaceContent(workspaceId);
-          opts = preview.options;
-          previewExposure = preview.exposure;
-        }
+        opts = isDocPath
+          ? await this.getPageContent(workspaceId, sub)
+          : await this.getWorkspaceContent(workspaceId);
         metrics.doc.counter('render').add(1);
 
         if (opts && isDocPath) {
@@ -164,63 +152,47 @@ export class DocRendererController {
     }
 
     res.setHeader('Content-Type', 'text/html');
-    const indexable = previewExposure === 'public_indexable';
-    if (!indexable) {
+    if (!opts) {
       res.setHeader('X-Robots-Tag', 'noindex');
     }
 
-    res.send(this._render(opts, assets, indexable));
+    res.send(this._render(opts, assets));
   }
 
   private async getPageContent(
     workspaceId: string,
     docId: string
-  ): Promise<{ options: RenderOptions | null; exposure: DocPreviewExposure }> {
-    docId = await this.doc.resolveStorageDocId(workspaceId, docId);
-    const exposure = await this.permission.docPreviewExposure({
-      workspaceId,
-      docId,
-    });
-    if (exposure !== 'denied') {
-      return {
-        options: await this.doc.getDocContent(workspaceId, docId),
-        exposure,
-      };
+  ): Promise<RenderOptions | null> {
+    if (await this.permission.canPreviewDoc({ workspaceId, docId })) {
+      return this.doc.getDocContent(workspaceId, docId);
     }
 
-    return { options: null, exposure };
+    return null;
   }
 
   private async getWorkspaceContent(
     workspaceId: string
-  ): Promise<{ options: RenderOptions | null; exposure: DocPreviewExposure }> {
-    const exposure = await this.permission.workspacePreviewExposure({
+  ): Promise<RenderOptions | null> {
+    const canPreviewWorkspace = await this.permission.canPreviewWorkspace({
       workspaceId,
     });
-    if (exposure === 'denied') return { options: null, exposure };
+    if (!canPreviewWorkspace) return null;
 
     const workspaceContent = await this.doc.getWorkspaceContent(workspaceId);
 
     if (workspaceContent) {
       return {
-        options: {
-          title: workspaceContent.name,
-          summary: '',
-          avatar: workspaceContent.avatarUrl,
-        },
-        exposure,
+        title: workspaceContent.name,
+        summary: '',
+        avatar: workspaceContent.avatarUrl,
       };
     }
 
-    return { options: null, exposure };
+    return null;
   }
 
   // @TODO(@forehalo): pre-compile html template to accelerate serializing
-  _render(
-    opts: RenderOptions | null,
-    assets: HtmlAssets,
-    indexable: boolean
-  ): string {
+  _render(opts: RenderOptions | null, assets: HtmlAssets): string {
     // TODO(@forehalo): how can we enable the type reference to @affine/env
     const envMeta: Record<string, any> = {
       publicPath: assets.publicPath,
@@ -264,7 +236,7 @@ export class DocRendererController {
     <link rel="icon" sizes="192x192" href="/favicon-192.png" />
     <link rel="shortcut icon" href="/favicon.ico?v=2" />
     <meta name="emotion-insertion-point" content="" />
-    ${indexable ? '' : '<meta name="robots" content="noindex, nofollow" />'}
+    ${!opts ? '<meta name="robots" content="noindex, nofollow" />' : ''}
     <meta
       name="twitter:title"
       content="${title}"

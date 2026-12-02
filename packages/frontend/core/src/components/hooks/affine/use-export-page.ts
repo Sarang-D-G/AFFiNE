@@ -13,7 +13,6 @@ import {
   docLinkBaseURLMiddleware,
   embedSyncedDocMiddleware,
   HtmlAdapterFactoryIdentifier,
-  MarkdownAdapter,
   MarkdownAdapterFactoryIdentifier,
   titleMiddleware,
 } from '@blocksuite/affine/shared/adapters';
@@ -94,7 +93,7 @@ async function exportDoc(
   const result = (await adapter.fromDoc(doc)) as AdapterResult;
 
   if (!result || (!result.file && !result.assetsIds.length)) {
-    return false;
+    return;
   }
 
   const docTitle = doc.meta?.title || 'Untitled';
@@ -117,15 +116,14 @@ async function exportDoc(
   }
 
   download(downloadBlob, name);
-  return true;
 }
 
 async function exportToHtml(doc: Store, std?: BlockStdScope) {
   if (!std) {
     // If std is not provided, we use the default export method
-    return await HtmlTransformer.exportDoc(doc);
+    await HtmlTransformer.exportDoc(doc);
   } else {
-    return await exportDoc(doc, std, {
+    await exportDoc(doc, std, {
       identifier: HtmlAdapterFactoryIdentifier,
       fileExtension: '.html',
       contentType: 'text/html',
@@ -137,9 +135,9 @@ async function exportToHtml(doc: Store, std?: BlockStdScope) {
 async function exportToMarkdown(doc: Store, std?: BlockStdScope) {
   if (!std) {
     // If std is not provided, we use the default export method
-    return await MarkdownTransformer.exportDoc(doc);
+    await MarkdownTransformer.exportDoc(doc);
   } else {
-    return await exportDoc(doc, std, {
+    await exportDoc(doc, std, {
       identifier: MarkdownAdapterFactoryIdentifier,
       fileExtension: '.md',
       contentType: 'text/plain',
@@ -149,13 +147,16 @@ async function exportToMarkdown(doc: Store, std?: BlockStdScope) {
 }
 
 async function copyAsMarkdown(doc: Store, std?: BlockStdScope) {
+  if (!std) {
+    return false;
+  }
+
   try {
     const transformer = createTransformer(doc);
-    const adapter = std
-      ? std.store.provider
-          .get(MarkdownAdapterFactoryIdentifier)
-          .get(transformer)
-      : new MarkdownAdapter(transformer, doc.provider);
+    const adapterFactory = std.store.provider.get(
+      MarkdownAdapterFactoryIdentifier
+    );
+    const adapter = adapterFactory.get(transformer);
     const result = (await adapter.fromDoc(doc)) as AdapterResult;
 
     if (!result || result.file === undefined) {
@@ -181,9 +182,11 @@ async function exportHandler({
   });
   switch (type) {
     case 'html':
-      return await exportToHtml(page, editorRoot?.std);
+      await exportToHtml(page, editorRoot?.std);
+      return true;
     case 'markdown':
-      return await exportToMarkdown(page, editorRoot?.std);
+      await exportToMarkdown(page, editorRoot?.std);
+      return true;
     case 'copy-markdown':
       return await copyAsMarkdown(page, editorRoot?.std);
     case 'snapshot':
@@ -203,7 +206,7 @@ async function exportHandler({
       return true;
     }
     case 'pdf-export': {
-      await PdfTransformer.exportDoc(page, editorRoot?.std.provider);
+      await PdfTransformer.exportDoc(page);
       return true;
     }
   }

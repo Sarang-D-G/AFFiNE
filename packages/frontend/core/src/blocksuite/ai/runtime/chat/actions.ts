@@ -49,6 +49,6 @@ export type AIChatAction =
   | { type: 'removeScopeSelector'; item: AIChatScopeSelector }
   | { type: 'addFocusSelector'; item: AIChatScopeSelector }
   | { type: 'removeFocusSelector'; item: AIChatScopeSelector }
-  | ({ type: 'send'; onAccepted?: () => void } & AIChatSendOptions)
+  | ({ type: 'send' } & AIChatSendOptions)
   | { type: 'retry'; messageId: string }
   | { type: 'stop' };

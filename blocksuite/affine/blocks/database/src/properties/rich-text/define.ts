@@ -1,9 +1,12 @@
+import type { AffineTextAttributes } from '@blocksuite/affine-shared/types';
 import { propertyType, t } from '@blocksuite/data-view';
+import type { DeltaInsert } from '@blocksuite/store';
 import { Text } from '@blocksuite/store';
 import * as Y from 'yjs';
 import zod from 'zod';
 
-import { getTextWithResolvedReferences } from '../../utils/title-doc.js';
+import { EditorHostKey } from '../../context/host-context.js';
+import { isLinkedDoc } from '../../utils/title-doc.js';
 
 export const richTextColumnType = propertyType('rich-text');
 export type RichTextCellType = Text | Text['yText'];
@@ -21,7 +24,7 @@ export const richTextPropertyModelConfig = richTextColumnType.modelConfig({
     default: () => ({}),
   },
   jsonValue: {
-    schema: zod.string().nullable(),
+    schema: zod.string(),
     type: () => t.richText.instance(),
     isEmpty: ({ value }) => !value,
   },
@@ -38,8 +41,26 @@ export const richTextPropertyModelConfig = richTextColumnType.modelConfig({
         value: new Text(value),
       };
     },
-    toJson: ({ value, dataSource }) =>
-      value ? getTextWithResolvedReferences(value, dataSource) : null,
+    toJson: ({ value, dataSource }) => {
+      if (!value) return null;
+      const host = dataSource.serviceGet(EditorHostKey);
+      if (host) {
+        const collection = host.std.workspace;
+        const yText = toYText(value);
+        const deltas = yText?.toDelta();
+        const text = deltas
+          .map((delta: DeltaInsert<AffineTextAttributes>) => {
+            if (isLinkedDoc(delta)) {
+              const linkedDocId = delta.attributes?.reference?.pageId as string;
+              return collection.getDoc(linkedDocId)?.meta?.title;
+            }
+            return delta.insert;
+          })
+          .join('');
+        return text;
+      }
+      return value?.toString() ?? null;
+    },
     fromJson: ({ value }) =>
       typeof value !== 'string' ? undefined : new Text(value),
     onUpdate: ({ value, callback }) => {

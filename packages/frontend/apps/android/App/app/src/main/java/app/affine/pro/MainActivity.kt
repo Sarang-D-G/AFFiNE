@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.webkit.WebSettings
-import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
@@ -31,7 +30,6 @@ import app.affine.pro.service.WebService
 import app.affine.pro.utils.px2dp
 import app.affine.pro.utils.dp2px
 import com.getcapacitor.BridgeActivity
-import com.getcapacitor.WebViewListener
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -101,24 +99,8 @@ class MainActivity : BridgeActivity(), AIButtonPlugin.Callback, AFFiNEThemePlugi
 
     override fun load() {
         super.load()
-        configureAndroidIMEBridge()
         AuthInitializer.initialize(bridge)
         configureEditorWebView()
-    }
-
-    private fun configureAndroidIMEBridge() {
-        val trustedOrigin = normalizeAffineOrigin(bridge.localUrl)
-        bridge.setWebViewClient(AffineWebViewClient(bridge, trustedOrigin))
-        bridge.addWebViewListener(object : WebViewListener() {
-            override fun onPageCommitVisible(view: WebView?, url: String?) {
-                (view as? AffineEditorWebView)?.updateAndroidIMEBridge(url, trustedOrigin)
-            }
-        })
-
-        (bridge.webView as? AffineEditorWebView)?.updateAndroidIMEBridge(
-            bridge.webView.url ?: bridge.localUrl,
-            trustedOrigin,
-        )
     }
 
     override fun onTrimMemory(level: Int) {
@@ -137,10 +119,13 @@ class MainActivity : BridgeActivity(), AIButtonPlugin.Callback, AFFiNEThemePlugi
             isHorizontalScrollBarEnabled = false
             isVerticalScrollBarEnabled = false
             settings.apply {
-                // Self-hosted servers on the local network may only speak http. Mixed content
-                // cannot be allowed per host, so AffineWebViewClient and the web app's
-                // cleartext guard refuse plain-text requests to hosts outside the local network.
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                // Debug builds may point CAP_SERVER_URL at an HTTP dev server; release builds
+                // should keep mixed content blocked.
+                mixedContentMode = if (BuildConfig.DEBUG) {
+                    WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                } else {
+                    WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                }
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false

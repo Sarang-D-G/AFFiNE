@@ -1,4 +1,3 @@
-import type { PeerWorkspaceState } from '@affine/nbstore';
 import {
   BlockSuiteError,
   ErrorCode,
@@ -9,13 +8,14 @@ import {
   type IdGenerator,
   nanoid,
   type Workspace,
+  type WorkspaceMeta,
 } from '@blocksuite/affine/store';
 import {
   BlobEngine,
   type BlobSource,
   MemoryBlobSource,
 } from '@blocksuite/affine/sync';
-import { type Observable, Subject, type Subscription } from 'rxjs';
+import { Subject } from 'rxjs';
 import type { Awareness } from 'y-protocols/awareness.js';
 import type { Doc as YDoc } from 'yjs';
 
@@ -28,12 +28,9 @@ type WorkspaceOptions = {
   rootDoc: YDoc;
   blobSource?: BlobSource;
   onLoadDoc?: (doc: YDoc) => void;
-  onUnloadDoc?: (doc: YDoc) => void;
   onLoadAwareness?: (awareness: Awareness) => void;
   onCreateDoc?: (docId?: string) => string;
   featureFlagService?: FeatureFlagService;
-  inventory$?: Observable<PeerWorkspaceState | null>;
-  projectedTitles$?: Observable<Record<string, string>>;
 };
 
 export class WorkspaceImpl implements Workspace {
@@ -47,10 +44,7 @@ export class WorkspaceImpl implements Workspace {
 
   readonly idGenerator: IdGenerator;
 
-  meta: WorkspaceMetaImpl;
-  readonly usesWorkspaceState: boolean;
-  private readonly inventorySubscription?: Subscription;
-  private readonly projectedTitlesSubscription?: Subscription;
+  meta: WorkspaceMeta;
 
   slots = {
     docListUpdated: new Subject<void>(),
@@ -61,7 +55,6 @@ export class WorkspaceImpl implements Workspace {
   }
 
   readonly onLoadDoc?: (doc: YDoc) => void;
-  readonly onUnloadDoc?: (doc: YDoc) => void;
   readonly onLoadAwareness?: (awareness: Awareness) => void;
   readonly onCreateDoc?: (docId?: string) => string;
   readonly featureFlagService?: FeatureFlagService;
@@ -71,19 +64,14 @@ export class WorkspaceImpl implements Workspace {
     rootDoc,
     blobSource,
     onLoadDoc,
-    onUnloadDoc,
     onLoadAwareness,
     onCreateDoc,
     featureFlagService,
-    inventory$,
-    projectedTitles$,
   }: WorkspaceOptions) {
-    this.usesWorkspaceState = !!inventory$;
     this.id = id || '';
     this.featureFlagService = featureFlagService;
     this.doc = rootDoc;
     this.onLoadDoc = onLoadDoc;
-    this.onUnloadDoc = onUnloadDoc;
     this.onLoadDoc?.(this.doc);
     this.onLoadAwareness = onLoadAwareness;
     this.onCreateDoc = onCreateDoc;
@@ -95,14 +83,8 @@ export class WorkspaceImpl implements Workspace {
 
     this.idGenerator = nanoid;
 
-    this.meta = new WorkspaceMetaImpl(this.doc, this.usesWorkspaceState);
+    this.meta = new WorkspaceMetaImpl(this.doc);
     this._bindDocMetaEvents();
-    this.inventorySubscription = inventory$?.subscribe(state =>
-      this.meta.setInventory(state?.docs ?? [])
-    );
-    this.projectedTitlesSubscription = projectedTitles$?.subscribe(titles =>
-      this.meta.setProjectedTitles(titles)
-    );
   }
 
   private _bindDocMetaEvents() {
@@ -174,10 +156,6 @@ export class WorkspaceImpl implements Workspace {
   }
 
   removeDoc(docId: string) {
-    if (this.usesWorkspaceState) {
-      this.meta.removeDocMeta(docId);
-      return;
-    }
     const docMeta = this.meta.getDocMeta(docId);
     if (!docMeta) {
       throw new BlockSuiteError(
@@ -195,9 +173,6 @@ export class WorkspaceImpl implements Workspace {
   }
 
   dispose() {
-    this.inventorySubscription?.unsubscribe();
-    this.projectedTitlesSubscription?.unsubscribe();
     this.blockCollections.forEach(doc => doc.dispose());
-    this.onUnloadDoc?.(this.doc);
   }
 }

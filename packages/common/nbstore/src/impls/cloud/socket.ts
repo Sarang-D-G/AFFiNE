@@ -10,7 +10,6 @@ import {
 } from 'socket.io-client';
 
 import { AutoReconnectConnection } from '../../connection';
-import type { WorkspaceState } from '../../storage';
 import type { TelemetryAck, TelemetryBatch } from '../../telemetry/types';
 import { throwIfAborted } from '../../utils/throw-if-aborted';
 
@@ -29,6 +28,14 @@ type WebsocketResponse<T> =
     };
 
 interface ServerEvents {
+  'space:broadcast-doc-update': {
+    spaceType: string;
+    spaceId: string;
+    docId: string;
+    update: string;
+    timestamp: number;
+    editor: string;
+  };
   'space:broadcast-doc-updates': {
     spaceType: string;
     spaceId: string;
@@ -37,12 +44,6 @@ interface ServerEvents {
     timestamp: number;
     editor?: string;
     compressed?: boolean;
-  };
-  'space:broadcast-doc-invalidation': {
-    spaceType: string;
-    spaceId: string;
-    timestamp?: number;
-    inventoryChanged?: boolean;
   };
 
   'space:collect-awareness': {
@@ -62,23 +63,26 @@ interface ServerEvents {
 }
 
 interface ClientEvents {
-  'space:join-batch': [
-    {
-      spaces: Array<{
-        spaceType: string;
-        spaceId: string;
-        docId?: string;
-      }>;
-      clientVersion: string;
-      protocolVersion: 1 | 2;
-    },
-    { clientId: string; success: boolean; protocolVersion: 1 | 2 },
+  'space:join': [
+    { spaceType: string; spaceId: string; clientVersion: string },
+    { clientId: string },
   ];
-  'space:leave-batch': {
+  'space:leave': { spaceType: string; spaceId: string };
+  'space:join-awareness': [
+    {
+      spaceType: string;
+      spaceId: string;
+      docId: string;
+      clientVersion: string;
+    },
+    { clientId: string },
+  ];
+  'space:leave-awareness': {
     spaceType: string;
     spaceId: string;
-    docIds: string[];
+    docId: string;
   };
+
   'space:update-awareness': {
     spaceType: string;
     spaceId: string;
@@ -93,18 +97,8 @@ interface ClientEvents {
   };
 
   'space:push-doc-update': [
-    {
-      spaceType: string;
-      spaceId: string;
-      docId: string;
-      update: string;
-      intent: 'create' | 'update';
-    },
-    { accepted: true; timestamp: number; created: boolean },
-  ];
-  'space:load-workspace-state': [
-    { spaceType: string; spaceId: string },
-    WorkspaceState,
+    { spaceType: string; spaceId: string; docId: string; update: string },
+    { timestamp: number },
   ];
   'space:load-doc-timestamps': [
     {
@@ -131,16 +125,6 @@ interface ClientEvents {
     { spaceType: string; spaceId: string; docId: string },
     { success?: true },
   ];
-  'space:doc-lifecycle': [
-    {
-      spaceType: string;
-      spaceId: string;
-      docId: string;
-      lifecycle: 'trash' | 'restore' | 'delete';
-      physicalDocId?: string;
-    },
-    { timestamp: number; deletedDocIds?: string[] },
-  ];
 
   'telemetry:batch': [TelemetryBatch, TelemetryAck];
 
@@ -148,9 +132,6 @@ interface ClientEvents {
   'realtime:subscribe': [RealtimeSubscribeEnvelope, { subscriptionId: string }];
   'realtime:unsubscribe': [RealtimeUnsubscribeEnvelope, { ok: true }];
 }
-
-export const SPACE_JOIN_BATCH_LIMIT = 100;
-export const WORKSPACE_SYNC_PROTOCOL_VERSION: 1 | 2 = 1;
 
 export type ServerEventsMap = {
   [Key in keyof ServerEvents]: (data: ServerEvents[Key]) => void;

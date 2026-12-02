@@ -20,19 +20,12 @@ export const insertTableBlockCommand: Command<
   const { selectedModels, place, removeEmptyLine, std } = ctx;
   if (!selectedModels?.length) return;
 
-  const selected =
+  const targetModel =
     place === 'before'
       ? selectedModels[0]
       : selectedModels[selectedModels.length - 1];
 
-  if (!selected) return;
-
-  let targetModel = selected;
-  let parent = std.store.getParent(targetModel);
-  while (parent && parent.flavour !== 'affine:note') {
-    targetModel = parent;
-    parent = std.store.getParent(targetModel);
-  }
+  if (!targetModel) return;
 
   const result = std.store.addSiblingBlocks(
     targetModel,
@@ -51,8 +44,8 @@ export const insertTableBlockCommand: Command<
   dataManager.addNRow(2);
   dataManager.addNColumn(2);
 
-  if (removeEmptyLine && selected.text?.length === 0) {
-    std.store.deleteBlock(selected);
+  if (removeEmptyLine && targetModel.text?.length === 0) {
+    std.store.deleteBlock(targetModel);
   }
 
   next({ insertedTableBlockId: blockId });

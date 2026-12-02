@@ -2,7 +2,6 @@ import { notify } from '@affine/component';
 import {
   AcceptInvitePage,
   ExpiredPage,
-  InvitationAccountMismatchPage,
   JoinFailedPage,
   RequestToJoinPage,
   SentRequestPage,
@@ -36,7 +35,6 @@ const AcceptInvite = ({ inviteId: targetInviteId }: { inviteId: string }) => {
   const navigateHelper = useNavigateHelper();
   const [accepted, setAccepted] = useState(false);
   const [requestToJoinLoading, setRequestToJoinLoading] = useState(false);
-  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [acceptError, setAcceptError] = useState<UserFriendlyError | null>(
     null
   );
@@ -78,63 +76,27 @@ const AcceptInvite = ({ inviteId: targetInviteId }: { inviteId: string }) => {
           return openWorkspace();
         }
         setAcceptError(err);
-        if (err.is('INVITATION_ACCOUNT_MISMATCH')) {
-          return;
-        }
         notify.error(err);
       });
     setRequestToJoinLoading(false);
   }, [invitationService, openWorkspace, targetInviteId]);
 
-  const onSwitchAccount = useAsyncCallback(async () => {
-    setSwitchingAccount(true);
-    try {
-      await authService.signOut();
-      navigateHelper.jumpToSignIn(
-        `/invite/${targetInviteId}`,
-        RouteLogic.REPLACE
-      );
-    } finally {
-      setSwitchingAccount(false);
-    }
-  }, [authService, navigateHelper, targetInviteId]);
-
-  const invitationError = error ? UserFriendlyError.fromAny(error) : null;
-  const accountMismatch =
-    invitationError?.is('INVITATION_ACCOUNT_MISMATCH') ||
-    acceptError?.is('INVITATION_ACCOUNT_MISMATCH');
+  const onSignOut = useAsyncCallback(async () => {
+    await authService.signOut();
+    navigateHelper.jumpToSignIn();
+  }, [authService, navigateHelper]);
 
   if ((loading && !requestToJoinLoading) || inviteId !== targetInviteId) {
     return null;
   }
 
-  if (accountMismatch) {
-    return (
-      <InvitationAccountMismatchPage
-        user={user}
-        switchingAccount={switchingAccount}
-        onSwitchAccount={onSwitchAccount}
-        onOpenAffine={onOpenAffine}
-      />
-    );
-  }
-
-  if (
-    !inviteInfo &&
-    !loading &&
-    (!invitationError ||
-      invitationError.is('INVALID_INVITATION') ||
-      invitationError.is('NOT_FOUND'))
-  ) {
+  if (!inviteInfo && !loading) {
     return <ExpiredPage onOpenAffine={onOpenAffine} />;
   }
 
-  if (invitationError || acceptError) {
+  if (error || acceptError) {
     return (
-      <JoinFailedPage
-        inviteInfo={inviteInfo}
-        error={invitationError || acceptError}
-      />
+      <JoinFailedPage inviteInfo={inviteInfo} error={error || acceptError} />
     );
   }
 
@@ -161,7 +123,7 @@ const AcceptInvite = ({ inviteId: targetInviteId }: { inviteId: string }) => {
       user={user}
       inviteInfo={inviteInfo}
       requestToJoin={requestToJoin}
-      onSignOut={onSwitchAccount}
+      onSignOut={onSignOut}
     />
   );
 };
@@ -180,13 +142,10 @@ export const Component = () => {
 
   useEffect(() => {
     authService.session.revalidate();
-  }, [authService]);
-
-  useEffect(() => {
-    if (loginStatus === 'authenticated' && params.inviteId) {
+    if (params.inviteId) {
       invitationService.getInviteInfo({ inviteId: params.inviteId });
     }
-  }, [invitationService, loginStatus, params.inviteId]);
+  }, [authService, invitationService, params.inviteId]);
 
   const { jumpToSignIn } = useNavigateHelper();
 

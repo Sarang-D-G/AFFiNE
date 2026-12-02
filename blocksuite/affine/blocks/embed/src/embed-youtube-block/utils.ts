@@ -12,21 +12,56 @@ export async function queryEmbedYoutubeData(
   linkPreviewer: LinkPreviewProvider,
   signal?: AbortSignal
 ): Promise<Partial<EmbedYoutubeBlockUrlData>> {
-  const data = await linkPreviewer.query(embedYoutubeModel.props.url, signal);
-  return {
-    title: data.title,
-    description: data.description,
-    image: data.image,
-    creator: data.author?.name,
-    creatorImage: data.author?.avatar,
+  const url = embedYoutubeModel.props.url;
+
+  const [videoOpenGraphData, videoOEmbedData] = await Promise.all([
+    linkPreviewer.query(url, signal),
+    queryYoutubeOEmbedData(url, signal),
+  ]);
+
+  const youtubeEmbedData: Partial<EmbedYoutubeBlockUrlData> = {
+    ...videoOpenGraphData,
+    ...videoOEmbedData,
   };
+
+  if (youtubeEmbedData.creatorUrl) {
+    const creatorOpenGraphData = await linkPreviewer.query(
+      youtubeEmbedData.creatorUrl,
+      signal
+    );
+    youtubeEmbedData.creatorImage = creatorOpenGraphData.image;
+  }
+
+  return youtubeEmbedData;
+}
+
+export async function queryYoutubeOEmbedData(
+  url: string,
+  signal?: AbortSignal
+): Promise<Partial<EmbedYoutubeBlockUrlData>> {
+  let youtubeOEmbedData: Partial<EmbedYoutubeBlockUrlData> = {};
+
+  const oEmbedUrl = `https://youtube.com/oembed?url=${url}&format=json`;
+
+  const oEmbedResponse = await fetch(oEmbedUrl, { signal }).catch(() => null);
+  if (oEmbedResponse && oEmbedResponse.ok) {
+    const oEmbedJson = await oEmbedResponse.json();
+    const { title, author_name, author_url } = oEmbedJson;
+
+    youtubeOEmbedData = {
+      title,
+      creator: author_name,
+      creatorUrl: author_url,
+    };
+  }
+
+  return youtubeOEmbedData;
 }
 
 export async function refreshEmbedYoutubeUrlData(
   embedYoutubeElement: EmbedYoutubeBlockComponent,
   signal?: AbortSignal
 ): Promise<void> {
-  if (embedYoutubeElement.store.readonly) return;
   let image = null,
     title = null,
     description = null,
@@ -56,11 +91,11 @@ export async function refreshEmbedYoutubeUrlData(
       title = null,
       description = null,
       creator = null,
-      creatorUrl = embedYoutubeElement.model.props.creatorUrl,
+      creatorUrl = null,
       creatorImage = null,
     } = youtubeUrlData);
 
-    if (signal?.aborted || embedYoutubeElement.store.readonly) return;
+    if (signal?.aborted) return;
 
     embedYoutubeElement.store.updateBlock(embedYoutubeElement.model, {
       image,

@@ -8,12 +8,10 @@ export const MobileSignInPanel = ({
   onClose,
   server,
   initStep,
-  showCloseButton = false,
 }: {
   onClose: () => void;
   server?: string;
   initStep?: SignInStep;
-  showCloseButton?: boolean;
 }) => {
   const onAuthenticated = useCallback(
     (status: AuthSessionStatus) => {
@@ -25,7 +23,7 @@ export const MobileSignInPanel = ({
   );
 
   return (
-    <MobileSignInLayout showCloseButton={showCloseButton} onClose={onClose}>
+    <MobileSignInLayout>
       <SignInPanel
         onSkip={onClose}
         onAuthenticated={onAuthenticated}

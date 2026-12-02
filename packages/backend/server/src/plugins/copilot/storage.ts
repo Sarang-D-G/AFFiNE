@@ -3,23 +3,31 @@ import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 
 import {
-  BadRequest,
   type BlobInputType,
   BlobQuotaExceeded,
   CallMetric,
   type FileUpload,
   OneMB,
-  readBufferWithLimit,
+  readBuffer,
   toBuffer,
+  URLHelper,
 } from '../../base';
-import { StorageRuntimeProvider } from '../../core/storage-runtime';
+import { QuotaService } from '../../core/quota';
+import {
+  type StorageRuntimeGetObjectResult,
+  StorageRuntimeProvider,
+} from '../../core/storage-runtime';
 import { fetchRemoteAttachment } from '../../native';
 
-const COPILOT_BLOB_MAX_BYTES = 20 * OneMB;
+const REMOTE_BLOB_MAX_BYTES = 20 * OneMB;
 
 @Injectable()
 export class CopilotStorage {
-  constructor(private readonly rt: StorageRuntimeProvider) {}
+  constructor(
+    private readonly url: URLHelper,
+    private readonly rt: StorageRuntimeProvider,
+    private readonly quota: QuotaService
+  ) {}
 
   @CallMetric('ai', 'blob_put')
   async put(
@@ -27,8 +35,7 @@ export class CopilotStorage {
     workspaceId: string,
     key: string,
     blob: BlobInputType,
-    mimeType = 'image/png',
-    unsignedResult?: 'inline'
+    mimeType = 'image/png'
   ) {
     const name = `${userId}/${workspaceId}/${key}`;
     const buffer = await toBuffer(blob);
@@ -36,100 +43,26 @@ export class CopilotStorage {
       contentType: mimeType,
       contentLength: buffer.length,
     });
-    if (env.prod) {
-      try {
-        const signedUrl = await this.presignGet(userId, workspaceId, key);
-        if (signedUrl) return signedUrl;
-        if (unsignedResult !== 'inline') {
-          throw new Error('Copilot blob signing is required');
-        }
-      } catch (error) {
-        await this.rt.deleteObject('copilot', name);
-        throw error;
-      }
+    if (!env.prod) {
+      // return image base64url for dev environment
+      return `data:${mimeType};base64,${buffer.toString('base64')}`;
     }
-    return `data:${mimeType};base64,${buffer.toString('base64')}`;
+    return this.url.link(`/api/copilot/blob/${name}`);
   }
 
-  @CallMetric('ai', 'session_attachment_put')
-  async putSessionAttachment(
+  @CallMetric('ai', 'blob_get')
+  async get(
     userId: string,
     workspaceId: string,
     key: string,
-    buffer: Buffer,
-    mimeType: string
-  ) {
-    await this.rt.putObject(
-      'copilot',
-      `${userId}/${workspaceId}/${key}`,
-      buffer,
-      {
-        contentType: mimeType,
-        contentLength: buffer.length,
-      }
-    );
-  }
-
-  @CallMetric('ai', 'session_attachment_get')
-  async getSessionAttachment(userId: string, workspaceId: string, key: string) {
-    return await this.rt.getObject(
-      'copilot',
-      `${userId}/${workspaceId}/${key}`
-    );
-  }
-
-  sessionAttachmentUrl(
-    sessionId: string,
-    workspaceId: string,
-    key: string,
-    fileName?: string
-  ) {
-    const query = new URLSearchParams({ workspaceId });
-    if (fileName) query.set('fileName', fileName);
-    return `/api/copilot/chat/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(key)}?${query}`;
-  }
-
-  sessionAttachmentFromUrl(
-    url: string,
-    context: { sessionId?: string; workspaceId: string }
-  ) {
-    let parsed: URL;
-    try {
-      parsed = new URL(url, 'http://copilot.local');
-    } catch {
-      return;
+    signedUrl?: boolean
+  ): Promise<StorageRuntimeGetObjectResult> {
+    const name = `${userId}/${workspaceId}/${key}`;
+    if (signedUrl) {
+      const redirectUrl = await this.presignGet(userId, workspaceId, key);
+      if (redirectUrl) return { redirectUrl };
     }
-    const segments = parsed.pathname.split('/').filter(Boolean);
-    if (
-      segments[0] !== 'api' ||
-      segments[1] !== 'copilot' ||
-      segments[2] !== 'chat'
-    ) {
-      return;
-    }
-    if (
-      segments.length !== 6 ||
-      segments[4] !== 'attachments' ||
-      !context.sessionId
-    ) {
-      throw new BadRequest('Invalid Copilot attachment locator');
-    }
-    const sessionId = decodeURIComponent(segments[3]);
-    const key = decodeURIComponent(segments[5]);
-    const workspaceId = parsed.searchParams.get('workspaceId');
-    if (
-      sessionId !== context.sessionId ||
-      workspaceId !== context.workspaceId ||
-      !key ||
-      key.includes('/') ||
-      key.includes('\\')
-    ) {
-      throw new BadRequest('Copilot attachment scope mismatch');
-    }
-    return {
-      key,
-      fileName: parsed.searchParams.get('fileName') || undefined,
-    };
+    return this.rt.getObject('copilot', name);
   }
 
   async presignGet(userId: string, workspaceId: string, key: string) {
@@ -157,11 +90,14 @@ export class CopilotStorage {
   }
 
   @CallMetric('ai', 'blob_upload')
-  async handleUpload(blob: FileUpload) {
-    const buffer = await readBufferWithLimit(
-      blob.createReadStream(),
-      COPILOT_BLOB_MAX_BYTES
-    );
+  async handleUpload(userId: string, blob: FileUpload) {
+    const checkExceeded = await this.quota.getUserQuotaCalculator(userId);
+
+    if (checkExceeded(0)) {
+      throw new BlobQuotaExceeded();
+    }
+
+    const buffer = await readBuffer(blob.createReadStream(), checkExceeded);
 
     return {
       buffer,
@@ -169,33 +105,17 @@ export class CopilotStorage {
     };
   }
 
-  async handleUploadBuffer(buffer: Buffer) {
-    if (buffer.length > COPILOT_BLOB_MAX_BYTES) {
-      throw new BlobQuotaExceeded();
-    }
-    return buffer;
-  }
-
-  putGeneratedImage(
-    userId: string,
-    workspaceId: string,
-    buffer: Buffer,
-    mimeType: string
-  ) {
-    const key = createHash('sha256').update(buffer).digest('base64url');
-    return this.put(userId, workspaceId, key, buffer, mimeType, 'inline');
-  }
-
   @CallMetric('ai', 'blob_proxy_remote_url')
   async handleRemoteLink(userId: string, workspaceId: string, link: string) {
     const { body, mimeType } = await fetchRemoteAttachment({
       url: link,
-      maxBytes: COPILOT_BLOB_MAX_BYTES,
+      maxBytes: REMOTE_BLOB_MAX_BYTES,
       expectedContentTypePrefix: 'image/',
       maxImageHeight: 4096,
       maxImageWidth: 4096,
     });
     const buffer = Buffer.from(body);
-    return this.putGeneratedImage(userId, workspaceId, buffer, mimeType);
+    const filename = createHash('sha256').update(buffer).digest('base64url');
+    return this.put(userId, workspaceId, filename, buffer, mimeType);
   }
 }

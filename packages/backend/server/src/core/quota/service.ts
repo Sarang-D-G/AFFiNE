@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { MemberQuotaExceeded, OnEvent } from '../../base';
 import {
   type UserQuota,
   WorkspaceQuota as BaseWorkspaceQuota,
 } from '../../models';
-import { BackendRuntimeProvider } from '../backend-runtime';
+import { QuotaStateService } from './state';
 import {
   UserQuotaHumanReadableType,
   UserQuotaType,
@@ -26,40 +27,48 @@ export type WorkspaceQuotaWithUsage = Omit<
 export class QuotaService {
   protected logger = new Logger(QuotaService.name);
 
-  constructor(private readonly runtime: BackendRuntimeProvider) {}
+  constructor(private readonly quotaState: QuotaStateService) {}
+
+  @OnEvent('user.postCreated')
+  async onUserCreated({ id }: Events['user.postCreated']) {
+    await this.setupUserBaseQuota(id);
+  }
 
   async getUserQuota(userId: string): Promise<UserQuota> {
-    const state = await this.runtime.getUserQuotaStateV1(userId);
+    const state = await this.quotaState.reconcileUserQuotaState(userId);
 
     return this.userQuotaFromState(state);
   }
 
   async getUserQuotaWithUsage(userId: string): Promise<UserQuotaWithUsage> {
-    const state = await this.runtime.getUserQuotaStateV1(userId);
+    const state = await this.quotaState.reconcileUserQuotaState(userId);
     const quota = this.userQuotaFromState(state);
 
     return { ...quota, usedStorageQuota: Number(state.usedStorageQuota) };
   }
 
   async getUserStorageUsage(userId: string) {
-    const state = await this.runtime.getUserQuotaStateV1(userId);
+    const state = await this.quotaState.reconcileUserQuotaState(userId);
     return Number(state.usedStorageQuota);
   }
 
   async getWorkspaceStorageUsage(workspaceId: string) {
-    const state = await this.runtime.getWorkspaceQuotaStateV1(workspaceId);
+    const state =
+      await this.quotaState.reconcileWorkspaceQuotaState(workspaceId);
     return Number(state.usedStorageQuota);
   }
 
   async getWorkspaceQuota(workspaceId: string): Promise<WorkspaceQuota> {
-    const state = await this.runtime.getWorkspaceQuotaStateV1(workspaceId);
+    const state =
+      await this.quotaState.reconcileWorkspaceQuotaState(workspaceId);
     return this.workspaceQuotaFromState(state);
   }
 
   async getWorkspaceQuotaWithUsage(
     workspaceId: string
   ): Promise<WorkspaceQuotaWithUsage> {
-    const state = await this.runtime.getWorkspaceQuotaStateV1(workspaceId);
+    const state =
+      await this.quotaState.reconcileWorkspaceQuotaState(workspaceId);
     const quota = this.workspaceQuotaFromState(state);
 
     return {
@@ -87,12 +96,27 @@ export class QuotaService {
   }
 
   async getWorkspaceSeatQuota(workspaceId: string) {
-    const state = await this.runtime.getWorkspaceQuotaStateV1(workspaceId);
+    const state =
+      await this.quotaState.reconcileWorkspaceQuotaState(workspaceId);
 
     return {
       memberCount: state.memberCount,
       memberLimit: state.seatLimit,
     };
+  }
+
+  async tryCheckSeat(workspaceId: string, excludeSelf = false) {
+    const quota = await this.getWorkspaceSeatQuota(workspaceId);
+
+    return quota.memberCount - (excludeSelf ? 1 : 0) < quota.memberLimit;
+  }
+
+  async checkSeat(workspaceId: string, excludeSelf = false) {
+    const available = await this.tryCheckSeat(workspaceId, excludeSelf);
+
+    if (!available) {
+      throw new MemberQuotaExceeded();
+    }
   }
 
   formatWorkspaceQuota(
@@ -110,16 +134,67 @@ export class QuotaService {
     };
   }
 
+  async getUserQuotaCalculator(userId: string) {
+    const quota = await this.getUserQuotaWithUsage(userId);
+
+    return this.generateQuotaCalculator(
+      quota.storageQuota,
+      quota.blobLimit,
+      quota.usedStorageQuota
+    );
+  }
+
+  async getWorkspaceQuotaCalculator(workspaceId: string) {
+    const quota = await this.getWorkspaceQuotaWithUsage(workspaceId);
+
+    return this.generateQuotaCalculator(
+      quota.storageQuota,
+      quota.blobLimit,
+      quota.usedStorageQuota
+    );
+  }
+
+  private async setupUserBaseQuota(userId: string) {
+    await this.quotaState.reconcileUserQuotaState(userId);
+  }
+
+  private generateQuotaCalculator(
+    storageQuota: number,
+    blobLimit: number,
+    usedQuota: number,
+    unlimited = false
+  ) {
+    const checkExceeded = (recvSize: number) => {
+      const currentSize = usedQuota + recvSize;
+      // only skip total storage check if workspace has unlimited feature
+      if (currentSize > storageQuota && !unlimited) {
+        this.logger.warn(
+          `storage size limit exceeded: ${currentSize} > ${storageQuota}`
+        );
+        return { storageQuotaExceeded: true, blobQuotaExceeded: false };
+      } else if (recvSize > blobLimit) {
+        this.logger.warn(
+          `blob size limit exceeded: ${recvSize} > ${blobLimit}`
+        );
+        return { storageQuotaExceeded: false, blobQuotaExceeded: true };
+      } else {
+        return;
+      }
+    };
+    return checkExceeded;
+  }
+
   private userQuotaFromState(
-    state: Awaited<ReturnType<BackendRuntimeProvider['getUserQuotaStateV1']>>
+    state: Awaited<ReturnType<QuotaStateService['reconcileUserQuotaState']>>
   ): UserQuota {
+    const flags = state.flags as { unlimitedCopilot?: boolean };
     return {
       name: this.planName(state.plan),
       blobLimit: Number(state.blobLimit),
       storageQuota: Number(state.storageQuota),
       historyPeriod: state.historyPeriodSeconds,
-      memberLimit: state.seatLimit,
-      copilotActionLimit: state.unlimitedCopilot
+      memberLimit: this.userMemberLimit(state.plan),
+      copilotActionLimit: flags.unlimitedCopilot
         ? undefined
         : (state.copilotActionLimit ?? undefined),
     };
@@ -127,7 +202,7 @@ export class QuotaService {
 
   private workspaceQuotaFromState(
     state: Awaited<
-      ReturnType<BackendRuntimeProvider['getWorkspaceQuotaStateV1']>
+      ReturnType<QuotaStateService['reconcileWorkspaceQuotaState']>
     >
   ): WorkspaceQuota {
     return {
@@ -136,8 +211,16 @@ export class QuotaService {
       storageQuota: Number(state.storageQuota),
       historyPeriod: state.historyPeriodSeconds,
       memberLimit: state.seatLimit,
-      ownerQuota: state.usesOwnerQuota ? state.ownerUserId : undefined,
+      ownerQuota: state.usesOwnerQuota
+        ? (state.ownerUserId ?? undefined)
+        : undefined,
     };
+  }
+
+  private userMemberLimit(plan: string) {
+    return plan === 'pro' || plan === 'lifetime_pro' || plan === 'selfhost_free'
+      ? 10
+      : 3;
   }
 
   private planName(plan: string) {

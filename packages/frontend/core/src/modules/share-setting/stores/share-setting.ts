@@ -5,56 +5,43 @@ import {
   setEnableUrlPreviewMutation,
 } from '@affine/graphql';
 import { Store } from '@toeverything/infra';
-import { throwError } from 'rxjs';
+
+import type { NbstoreService } from '../../storage';
 
 export class WorkspaceShareSettingStore extends Store {
-  constructor(private readonly workspaceServerService: WorkspaceServerService) {
+  constructor(
+    private readonly workspaceServerService: WorkspaceServerService,
+    private readonly nbstoreService: NbstoreService
+  ) {
     super();
   }
 
   async fetchWorkspaceConfig(workspaceId: string, signal?: AbortSignal) {
-    if (!this.workspaceServerService.server) {
-      throw new Error('No Server');
-    }
-    const { config } =
-      await this.workspaceServerService.server.realtime.request(
-        'workspace.config.get',
-        { workspaceId },
-        { signal, timeoutMs: 10000 }
-      );
+    const { config } = await this.nbstoreService.realtime.request(
+      'workspace.config.get',
+      { workspaceId },
+      { signal, timeoutMs: 10000 }
+    );
     return config;
   }
 
   subscribeWorkspaceConfig(workspaceId: string) {
-    if (!this.workspaceServerService.server) {
-      return throwError(() => new Error('No Server'));
-    }
-    return this.workspaceServerService.server.realtime.subscribe(
-      'workspace.config.changed',
-      {
-        workspaceId,
-      }
-    );
+    return this.nbstoreService.realtime.subscribe('workspace.config.changed', {
+      workspaceId,
+    });
   }
 
   async fetchInviteLink(workspaceId: string, signal?: AbortSignal) {
-    if (!this.workspaceServerService.server) {
-      throw new Error('No Server');
-    }
-    const { inviteLink } =
-      await this.workspaceServerService.server.realtime.request(
-        'workspace.invite-link.get',
-        { workspaceId },
-        { signal, timeoutMs: 10000 }
-      );
+    const { inviteLink } = await this.nbstoreService.realtime.request(
+      'workspace.invite-link.get',
+      { workspaceId },
+      { signal, timeoutMs: 10000 }
+    );
     return inviteLink;
   }
 
   subscribeInviteLink(workspaceId: string) {
-    if (!this.workspaceServerService.server) {
-      return throwError(() => new Error('No Server'));
-    }
-    return this.workspaceServerService.server.realtime.subscribe(
+    return this.nbstoreService.realtime.subscribe(
       'workspace.invite-link.changed',
       { workspaceId }
     );

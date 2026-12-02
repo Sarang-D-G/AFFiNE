@@ -5,7 +5,6 @@ import { Observable, switchMap } from 'rxjs';
 
 import { Server } from '../entities/server';
 import { ServerStarted } from '../events/server-started';
-import { normalizeServerBaseUrl } from '../server-url';
 import type { ServerConfigStore } from '../stores/server-config';
 import type { ServerListStore } from '../stores/server-list';
 import type { ServerConfig, ServerMetadata } from '../types';
@@ -66,11 +65,8 @@ export class ServersService extends Service {
   }
 
   serverByBaseUrl$(url: string) {
-    const normalizedUrl = normalizeServerBaseUrl(url);
     return this.servers$.map(servers =>
-      servers.find(
-        server => normalizeServerBaseUrl(server.baseUrl) === normalizedUrl
-      )
+      servers.find(server => server.baseUrl === url)
     );
   }
 
@@ -89,12 +85,10 @@ export class ServersService extends Service {
   }
 
   async addServerByBaseUrl(baseUrl: string) {
-    const normalizedBaseUrl = normalizeServerBaseUrl(baseUrl);
-    const config =
-      await this.serverConfigStore.fetchServerConfig(normalizedBaseUrl);
+    const config = await this.serverConfigStore.fetchServerConfig(baseUrl);
     const id = nanoid();
     this.serverListStore.addServer(
-      { id, baseUrl: normalizedBaseUrl },
+      { id, baseUrl },
       {
         credentialsRequirement: config.credentialsRequirement,
         features: config.features,
@@ -108,10 +102,7 @@ export class ServersService extends Service {
   }
 
   getServerByBaseUrl(baseUrl: string) {
-    const normalizedBaseUrl = normalizeServerBaseUrl(baseUrl);
-    return this.servers$.value.find(
-      s => normalizeServerBaseUrl(s.baseUrl) === normalizedBaseUrl
-    );
+    return this.servers$.value.find(s => s.baseUrl === baseUrl);
   }
 
   async addOrGetServerByBaseUrl(baseUrl: string) {

@@ -4,60 +4,71 @@ import { Injectable } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 import { getClientVersionFromRequest, getRequestCookie } from '../../base';
+import type { VerifiedIdentity } from './identity';
 import { isNativeClientRequest } from './input';
 import { AuthService } from './service';
-import type { CurrentUser } from './session';
+import { SessionExchangeService } from './session-exchange';
 
-export type SessionIssueInput =
-  | { type: 'native'; clientVersion?: string }
-  | { type: 'cookie'; sessionId?: string; clientVersion?: string };
-
-export type NativeLoginResult = {
-  user: CurrentUser;
+export type IssuedSession = {
+  userId: string;
   sessionId?: string;
-  sessionExpiresAt?: string;
   exchangeCode?: string;
-  created?: boolean;
 };
 
 @Injectable()
 export class SessionIssuer {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly sessionExchange: SessionExchangeService
+  ) {}
 
-  target(req: Request, clientVersion?: string): SessionIssueInput {
-    const version =
-      clientVersion ?? getClientVersionFromRequest(req) ?? undefined;
-    if (isNativeClientRequest(req)) {
-      return { type: 'native', clientVersion: version };
-    }
-    return {
-      type: 'cookie',
-      sessionId:
-        req.authType === 'jwt'
-          ? req.session?.sessionId
-          : getRequestCookie(req, AuthService.sessionCookieName),
-      clientVersion: version,
-    };
-  }
-
-  apply(res: Response, result: NativeLoginResult) {
-    if (result.exchangeCode) {
+  async issue(
+    req: Request,
+    res: Response,
+    identity: VerifiedIdentity
+  ): Promise<IssuedSession> {
+    const nativeClient = isNativeClientRequest(req);
+    const signInClientVersion =
+      identity.clientVersion ?? getClientVersionFromRequest(req);
+    if (nativeClient) {
       this.auth.clearCookies(res);
-      return;
+      return {
+        userId: identity.userId,
+        exchangeCode: await this.sessionExchange.createCode(
+          req,
+          identity.userId,
+          signInClientVersion
+        ),
+      };
     }
-    if (!result.sessionId || !result.sessionExpiresAt) {
-      throw new Error('Native login result did not include a cookie session.');
-    }
-    const expires = new Date(result.sessionExpiresAt);
-    res.cookie(AuthService.sessionCookieName, result.sessionId, {
+
+    const sessionId =
+      req.authType === 'jwt'
+        ? req.session?.sessionId
+        : getRequestCookie(req, AuthService.sessionCookieName);
+    const userSession = await this.auth.createUserSession(
+      identity.userId,
+      sessionId,
+      undefined,
+      signInClientVersion
+    );
+
+    res.cookie(AuthService.sessionCookieName, userSession.sessionId, {
       ...this.auth.cookieOptions,
-      expires,
+      expires: userSession.expiresAt ?? void 0,
     });
+
     res.cookie(AuthService.csrfCookieName, randomUUID(), {
       ...this.auth.cookieOptions,
       httpOnly: false,
-      expires,
+      expires: userSession.expiresAt ?? void 0,
     });
-    this.auth.setUserCookie(res, result.user.id);
+
+    this.auth.setUserCookie(res, identity.userId);
+
+    return {
+      userId: identity.userId,
+      sessionId: userSession.sessionId,
+    };
   }
 }

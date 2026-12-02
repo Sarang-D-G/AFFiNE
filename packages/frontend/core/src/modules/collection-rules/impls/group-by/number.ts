@@ -21,7 +21,7 @@ export class NumberPropertyGroupByProvider
       map(o => {
         const result = new Map<string, Set<string>>();
         for (const [id, value] of o) {
-          const number = value ? Number(value) : NaN;
+          const number = Number(value);
           if (Number.isNaN(number)) {
             continue;
           }

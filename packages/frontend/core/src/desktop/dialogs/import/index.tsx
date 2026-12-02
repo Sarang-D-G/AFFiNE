@@ -1,9 +1,4 @@
-import {
-  Button,
-  IconButton,
-  Modal,
-  startViewTransition,
-} from '@affine/component';
+import { Button, IconButton, Modal } from '@affine/component';
 import { getStoreManager } from '@affine/core/blocksuite/manager/store';
 import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hooks';
 import { useNavigateHelper } from '@affine/core/components/hooks/use-navigate-helper';
@@ -25,11 +20,7 @@ import {
 import { DebugLogger } from '@affine/debug';
 import { useI18n } from '@affine/i18n';
 import track from '@affine/track';
-import {
-  openDirectory,
-  openFilesWith,
-  snapshotFile,
-} from '@blocksuite/affine/shared/utils';
+import { openDirectory, openFilesWith } from '@blocksuite/affine/shared/utils';
 import type { Workspace } from '@blocksuite/affine/store';
 import {
   DocxTransformer,
@@ -60,10 +51,14 @@ import {
   useState,
 } from 'react';
 
-import { importFilesAsDocs } from './file-import';
 import * as style from './styles.css';
 
 const logger = new DebugLogger('import');
+
+function shouldSnapshotPickedFiles(type: ImportType, acceptType: AcceptType) {
+  if (acceptType === 'Directory' || acceptType === 'Skip') return false;
+  return !['markdownZip', 'notion', 'bear', 'oneNote'].includes(type);
+}
 
 type ImportType =
   | 'markdown'
@@ -292,17 +287,22 @@ const importConfigs: Record<ImportType, ImportConfig> = {
   markdown: {
     fileOptions: { acceptType: 'Markdown', multiple: true },
     importFunction: async ({ docCollection, files }) => {
-      return importFilesAsDocs(files, async file => {
+      const docIds: string[] = [];
+      for (const file of files) {
         const text = await file.text();
         const fileName = file.name.split('.').slice(0, -1).join('.');
-        return MarkdownTransformer.importMarkdownToDoc({
+        const docId = await MarkdownTransformer.importMarkdownToDoc({
           collection: docCollection,
           schema: getAFFiNEWorkspaceSchema(),
           markdown: text,
           fileName,
           extensions: getStoreManager().config.init().value.get('store'),
         });
-      });
+        if (docId) docIds.push(docId);
+      }
+      return {
+        docIds,
+      };
     },
   },
   markdownZip: {
@@ -321,17 +321,22 @@ const importConfigs: Record<ImportType, ImportConfig> = {
   html: {
     fileOptions: { acceptType: 'Html', multiple: true },
     importFunction: async ({ docCollection, files }) => {
-      return importFilesAsDocs(files, async file => {
+      const docIds: string[] = [];
+      for (const file of files) {
         const text = await file.text();
         const fileName = file.name.split('.').slice(0, -1).join('.');
-        return HtmlTransformer.importHTMLToDoc({
+        const docId = await HtmlTransformer.importHTMLToDoc({
           collection: docCollection,
           schema: getAFFiNEWorkspaceSchema(),
           extensions: getStoreManager().config.init().value.get('store'),
           html: text,
           fileName,
         });
-      });
+        if (docId) docIds.push(docId);
+      }
+      return {
+        docIds,
+      };
     },
   },
   notion: {
@@ -380,14 +385,17 @@ const importConfigs: Record<ImportType, ImportConfig> = {
   docx: {
     fileOptions: { acceptType: 'Docx', multiple: false },
     importFunction: async ({ docCollection, files }) => {
-      return importFilesAsDocs(files, file =>
-        DocxTransformer.importDocx({
+      const docIds: string[] = [];
+      for (const file of files) {
+        const docId = await DocxTransformer.importDocx({
           collection: docCollection,
           schema: getAFFiNEWorkspaceSchema(),
           imported: file,
           extensions: getStoreManager().config.init().value.get('store'),
-        })
-      );
+        });
+        if (docId) docIds.push(docId);
+      }
+      return { docIds };
     },
   },
   snapshot: {
@@ -401,7 +409,7 @@ const importConfigs: Record<ImportType, ImportConfig> = {
         await ZipTransformer.importDocs(
           docCollection,
           getAFFiNEWorkspaceSchema(),
-          await snapshotFile(file)
+          file
         )
       )
         .filter((doc): doc is NonNullable<typeof doc> => doc !== undefined)
@@ -564,35 +572,27 @@ const SuccessStatus = ({
   return (
     <>
       <div className={style.importModalTitle}>
-        {warnings.length
-          ? t['com.affine.import.status.warning.title']()
-          : t['com.affine.import.status.success.title']()}
+        {t['com.affine.import.status.success.title']()}
       </div>
+      <p className={style.importStatusContent}>
+        {t['com.affine.import.status.success.message']()}{' '}
+        <a
+          className={style.link}
+          href={BUILD_CONFIG.discordUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Discord
+        </a>
+        .
+      </p>
       {warnings.length ? (
-        <>
-          <p className={style.importStatusContent}>
-            {t['com.affine.import.status.warning.message']()}
-          </p>
-          <div className={style.importWarnings}>
-            {warnings.map((warning, index) => (
-              <div key={`${warning}-${index}`}>{warning}</div>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className={style.importStatusContent}>
-          {t['com.affine.import.status.success.message']()}{' '}
-          <a
-            className={style.link}
-            href={BUILD_CONFIG.discordUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Discord
-          </a>
-          .
-        </p>
-      )}
+        <div className={style.importWarnings}>
+          {warnings.map((warning, index) => (
+            <div key={`${warning}-${index}`}>{warning}</div>
+          ))}
+        </div>
+      ) : null}
       <div className={style.importModalButtonContainer}>
         <Button onClick={onComplete} variant="primary">
           {t['Complete']()}
@@ -660,16 +660,24 @@ export const ImportDialog = ({
   const { jumpToPage } = useNavigateHelper();
   const handleCreatedWorkspace = useCallback(
     (payload: { metadata: WorkspaceMetadata; defaultDocId?: string }) => {
-      startViewTransition(() => {
+      if (document.startViewTransition) {
+        document.startViewTransition(() => {
+          if (payload.defaultDocId) {
+            jumpToPage(payload.metadata.id, payload.defaultDocId);
+          } else {
+            jumpToPage(payload.metadata.id, 'all');
+          }
+          return new Promise(resolve =>
+            setTimeout(resolve, 150)
+          ); /* start transition after 150ms */
+        });
+      } else {
         if (payload.defaultDocId) {
           jumpToPage(payload.metadata.id, payload.defaultDocId);
         } else {
           jumpToPage(payload.metadata.id, 'all');
         }
-        return new Promise(resolve =>
-          setTimeout(resolve, 150)
-        ); /* start transition after 150ms */
-      }).catch(console.error);
+      }
     },
     [jumpToPage]
   );
@@ -716,6 +724,7 @@ export const ImportDialog = ({
                 })
               : await openFilesWith(acceptType, multiple, {
                   fileSystemAccess: false,
+                  snapshot: shouldSnapshotPickedFiles(type, acceptType),
                 });
 
         if (!files || (files.length === 0 && acceptType !== 'Skip')) {

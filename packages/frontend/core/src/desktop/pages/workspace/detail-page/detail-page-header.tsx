@@ -1,7 +1,6 @@
 import {
   Divider,
   DragHandle,
-  IconButton,
   type InlineEditHandle,
   observeResize,
   useDraggable,
@@ -28,7 +27,6 @@ import type { AffineDNDData } from '@affine/core/types/dnd';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
 import type { Store } from '@blocksuite/affine/store';
-import { EditIcon, ViewIcon as ViewIconBlocksuite } from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
 import clsx from 'clsx';
 import {
@@ -82,13 +80,8 @@ const TemplateMark = memo(function TemplateMark({
 interface PageHeaderProps {
   page: Store;
   workspace: Workspace;
-  onToggleReadOnly?: () => void;
 }
-export function JournalPageHeader({
-  page,
-  workspace,
-  onToggleReadOnly,
-}: PageHeaderProps) {
+export function JournalPageHeader({ page, workspace }: PageHeaderProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
 
@@ -100,15 +93,11 @@ export function JournalPageHeader({
     });
   }, []);
 
-  const t = useI18n();
-
   const { hideShare, hideToday } =
     useDetailPageHeaderResponsive(containerWidth);
 
   const docDisplayMetaService = useService(DocDisplayMetaService);
   const title = useLiveData(docDisplayMetaService.title$(page.id));
-  const editor = useService(EditorService).editor;
-  const isReadOnlyMode = useLiveData(editor.readOnlyMode$);
 
   return (
     <Header className={styles.header} ref={containerRef}>
@@ -121,25 +110,11 @@ export function JournalPageHeader({
       <TemplateMark className={styles.journalTemplateMark} />
       {hideToday ? null : <JournalTodayButton />}
       <HeaderDivider />
-      <div className={styles.iconButtonContainer}>
-        {onToggleReadOnly && (
-          <IconButton
-            data-testid="readonly-toggle-button"
-            onClick={onToggleReadOnly}
-            icon={isReadOnlyMode ? <ViewIconBlocksuite /> : <EditIcon />}
-            tooltip={
-              isReadOnlyMode
-                ? t['com.affine.header.readonly-toggle.read-only']()
-                : t['com.affine.header.readonly-toggle.editing']()
-            }
-          />
-        )}
-        <PageHeaderMenuButton
-          isJournal
-          page={page}
-          containerWidth={containerWidth}
-        />
-      </div>
+      <PageHeaderMenuButton
+        isJournal
+        page={page}
+        containerWidth={containerWidth}
+      />
       {page && !hideShare ? (
         <SharePageButton workspace={workspace} page={page} />
       ) : null}
@@ -147,11 +122,7 @@ export function JournalPageHeader({
   );
 }
 
-export function NormalPageHeader({
-  page,
-  workspace,
-  onToggleReadOnly,
-}: PageHeaderProps) {
+export function NormalPageHeader({ page, workspace }: PageHeaderProps) {
   const titleInputHandleRef = useRef<InlineEditHandle>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -163,8 +134,6 @@ export function NormalPageHeader({
       setContainerWidth(entry.contentRect.width);
     });
   }, []);
-
-  const t = useI18n();
 
   const { hideCollect, hideShare, hidePresent, showDivider } =
     useDetailPageHeaderResponsive(containerWidth);
@@ -181,7 +150,6 @@ export function NormalPageHeader({
 
   const editor = useService(EditorService).editor;
   const currentMode = useLiveData(editor.mode$);
-  const isReadOnlyMode = useLiveData(editor.readOnlyMode$);
 
   return (
     <Header className={styles.header} ref={containerRef}>
@@ -191,18 +159,6 @@ export function NormalPageHeader({
       <BlocksuiteHeaderTitle inputHandleRef={titleInputHandleRef} />
       <TemplateMark />
       <div className={styles.iconButtonContainer}>
-        {onToggleReadOnly && (
-          <IconButton
-            data-testid="readonly-toggle-button"
-            onClick={onToggleReadOnly}
-            icon={isReadOnlyMode ? <ViewIconBlocksuite /> : <EditIcon />}
-            tooltip={
-              isReadOnlyMode
-                ? t['com.affine.header.readonly-toggle.read-only']()
-                : t['com.affine.header.readonly-toggle.editing']()
-            }
-          />
-        )}
         {hideCollect ? null : (
           <>
             <FavoriteButton pageId={page?.id} />

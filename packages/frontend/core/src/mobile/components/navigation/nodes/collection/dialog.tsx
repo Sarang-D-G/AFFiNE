@@ -30,7 +30,6 @@ const CollectionDesc = () => {
 export const CollectionRenameDialog = ({
   title,
   confirmText,
-  descRenderer,
   ...props
 }: RenameDialogProps) => {
   return (
@@ -38,7 +37,7 @@ export const CollectionRenameDialog = ({
       title={title}
       confirmText={confirmText}
       {...props}
-      descRenderer={descRenderer ?? CollectionDesc}
+      descRenderer={CollectionDesc}
     />
   );
 };

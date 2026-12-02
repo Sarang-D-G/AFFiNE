@@ -1,13 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
-import { ServerService } from '../../core/config';
+import { ConfigFactory, InvalidAppConfigInput } from '../../base';
+import { Models } from '../../models';
 
 @Injectable()
 export class ImportConfigCommand {
-  constructor(private readonly server: ServerService) {}
+  logger = new Logger(ImportConfigCommand.name);
+
+  constructor(
+    private readonly models: Models,
+    private readonly configFactory: ConfigFactory
+  ) {}
 
   async execute(path?: string): Promise<void> {
     if (!path) {
@@ -20,21 +26,35 @@ export class ImportConfigCommand {
       readFileSync(path, 'utf-8')
     );
 
-    const updates: { module: string; key: string; value: any }[] = [];
+    const forValidation: { module: string; key: string; value: any }[] = [];
+    const forSaving: { key: string; value: any }[] = [];
     Object.entries(overrides).forEach(([module, config]) => {
       if (module === '$schema') {
         return;
       }
 
       Object.entries(config).forEach(([key, value]) => {
-        updates.push({
+        forValidation.push({
           module,
           key,
+          value,
+        });
+        forSaving.push({
+          key: `${module}.${key}`,
           value,
         });
       });
     });
 
-    await this.server.updateConfig(null, updates, false);
+    const errors = this.configFactory.validate(forValidation);
+
+    if (errors?.length) {
+      throw new InvalidAppConfigInput({
+        message: errors.map(error => error.message).join('\n '),
+      });
+    }
+
+    // @ts-expect-error null as user id
+    await this.models.appConfig.save(null, forSaving);
   }
 }

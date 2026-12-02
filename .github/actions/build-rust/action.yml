@@ -11,10 +11,6 @@ inputs:
     description: 'Whether to skip building'
     required: false
     default: 'false'
-  cache-key:
-    description: 'Additional cache key to separate build purposes'
-    required: false
-    default: ''
 
 runs:
   using: 'composite'
@@ -33,6 +29,8 @@ runs:
       with:
         toolchain: '${{ steps.rustup-version.outputs.RUST_TOOLCHAIN_VERSION }}'
         targets: ${{ inputs.target }}
+      env:
+        CARGO_INCREMENTAL: '1'
 
     - name: Setup Rust
       uses: dtolnay/rust-toolchain@stable
@@ -41,6 +39,7 @@ runs:
         toolchain: '${{ steps.rustup-version.outputs.RUST_TOOLCHAIN_VERSION }}'
         targets: ${{ inputs.target }}
       env:
+        CARGO_INCREMENTAL: '1'
         CARGO_HOME: ${{ env.DEV_DRIVE }}/.cargo
         RUSTUP_HOME: ${{ env.DEV_DRIVE }}/.rustup
 
@@ -74,7 +73,6 @@ runs:
         workspaces: ${{ env.DEV_DRIVE_WORKSPACE }}
         save-if: ${{ github.ref_name == 'canary' }}
         shared-key: ${{ steps.cache-key.outputs.shared-key }}
-        key: ${{ inputs.cache-key }}
       env:
         CARGO_HOME: ${{ env.DEV_DRIVE }}/.cargo
         RUSTUP_HOME: ${{ env.DEV_DRIVE }}/.rustup
@@ -85,13 +83,12 @@ runs:
       with:
         save-if: ${{ github.ref_name == 'canary' }}
         shared-key: ${{ steps.cache-key.outputs.shared-key }}
-        key: ${{ inputs.cache-key }}
 
     - name: Build
       shell: bash
       if: ${{ runner.os != 'Windows' && inputs.no-build != 'true' }}
       run: |
-        if [[ "${{ inputs.target }}" == "x86_64-unknown-linux-gnu" ]] || [[ "${{ inputs.target }}" == "aarch64-unknown-linux-gnu" && "$(uname -m)" == "aarch64" ]]; then
+        if [[ "${{ inputs.target }}" == "x86_64-unknown-linux-gnu" ]]; then
           yarn workspace ${{ inputs.package }} build --target ${{ inputs.target }}
         else
           yarn workspace ${{ inputs.package }} build --target ${{ inputs.target }} --use-napi-cross

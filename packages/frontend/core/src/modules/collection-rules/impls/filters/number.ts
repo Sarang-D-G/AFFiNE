@@ -54,8 +54,7 @@ export class NumberPropertyFilterProvider
         map(o => {
           const match = new Set<string>();
           for (const [id, value] of o) {
-            // a cleared number is stored as '', which Number() turns into 0
-            const numValue = value ? Number(value) : NaN;
+            const numValue = Number(value);
             switch (method) {
               case '=':
                 if (Math.abs(numValue - filterValue) < Number.EPSILON) {

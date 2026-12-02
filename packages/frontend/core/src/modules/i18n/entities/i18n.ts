@@ -16,12 +16,11 @@ export type LanguageInfo = {
   name: string;
   originalName: string;
   completeness: number;
-  rtl: boolean;
 };
 
 const logger = new DebugLogger('i18n');
 
-export function mapLanguageInfo(language: Language = 'en'): LanguageInfo {
+function mapLanguageInfo(language: Language = 'en'): LanguageInfo {
   const languageInfo = SUPPORTED_LANGUAGES[language];
 
   return {
@@ -29,7 +28,6 @@ export function mapLanguageInfo(language: Language = 'en'): LanguageInfo {
     name: languageInfo.name,
     originalName: languageInfo.originalName,
     completeness: i18nCompletenesses[language],
-    rtl: languageInfo.rtl ?? false,
   };
 }
 

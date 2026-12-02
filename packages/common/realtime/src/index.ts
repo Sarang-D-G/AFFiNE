@@ -205,19 +205,28 @@ export interface CommentChangeSnapshot {
 }
 
 export interface UserQuotaStateSnapshot {
+  userId: string;
   plan: string;
-  seatLimit: number;
+  sourceEntitlementId: string | null;
   blobLimit: number;
   storageQuota: number;
   usedStorageQuota: number;
   historyPeriodSeconds: number;
-  copilotActionLimit?: number;
-  unlimitedCopilot: boolean;
+  copilotActionLimit: number | null;
+  flags: Record<string, unknown>;
+  known: boolean;
+  stale: boolean;
+  lastReconciledAt: string | Date | null;
+  staleAfter: string | Date | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
 }
 
 export interface WorkspaceQuotaStateSnapshot {
+  workspaceId: string;
   plan: string;
-  ownerUserId: string;
+  sourceEntitlementId: string | null;
+  ownerUserId: string | null;
   usesOwnerQuota: boolean;
   seatLimit: number;
   memberCount: number;
@@ -228,7 +237,13 @@ export interface WorkspaceQuotaStateSnapshot {
   historyPeriodSeconds: number;
   readonly: boolean;
   readonlyReasons: string[];
-  unlimitedCopilot: boolean;
+  flags: Record<string, unknown>;
+  known: boolean;
+  stale: boolean;
+  lastReconciledAt: string | Date | null;
+  staleAfter: string | Date | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
 }
 
 export type NotificationCountChangedReason =

@@ -1,6 +1,5 @@
 mod context;
 mod dispatch;
-mod options;
 mod stream;
 
 use std::{
@@ -9,6 +8,7 @@ use std::{
   time::Duration,
 };
 
+pub(in crate::runtime::backend_runtime) use dispatch::{protocol as executable_protocol, provider as backend_provider};
 use gcp_auth::TokenProvider;
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
@@ -18,9 +18,9 @@ use super::{BackendRuntime, RuntimeError, RuntimeResult, to_napi_error};
 use crate::{
   llm::{
     CopilotExecuteInput, CopilotRouteCheckInput,
-    route::{self, AuthorizedRouteTargets, ResolvedManagedTarget},
+    route::{self, AuthorizedProviderProfile, AuthorizedTargetRef, CredentialRef},
   },
-  runtime::BackendRuntimeConfig,
+  runtime::{BackendRuntimeConfig, CopilotManagedProfileConfig},
 };
 
 pub(super) type ManagedTokenProviderCache = RwLock<HashMap<String, Arc<OnceCell<Arc<dyn TokenProvider>>>>>;
@@ -30,7 +30,7 @@ struct AuthorizedCopilotRoute {
   config: std::sync::Arc<BackendRuntimeConfig>,
   slot: route::CatalogSlot,
   profiles: Vec<route::AuthorizedProviderProfile>,
-  targets: AuthorizedRouteTargets,
+  candidates: Vec<route::AuthorizedTargetRef>,
 }
 
 pub(super) struct EmbeddingTarget {
@@ -85,29 +85,29 @@ impl BackgroundEmbeddingProvider {
       &self.pool,
       &config,
       context::ProfileLoadInput {
+        slot: &slot,
+        built_in_route_id: None,
         workspace_id: Some(workspace_id),
         user_id: None,
         local_lease_id: None,
         access: &access,
+        managed_target_id: None,
       },
     )
     .await?;
-    let managed_target = context::load_managed_target(&config.copilot, &slot, None, access.managed_tier, None)?;
-    let targets = match route::decide(route::RoutePolicyInput {
+    let candidates = match route::decide(route::RoutePolicyInput {
       slot: &slot,
       deployment: config.deployment,
       byok_enabled: config.copilot.byok.enabled,
       access_available: true,
       profiles: &profiles,
-      managed_target: managed_target.as_ref(),
       target_override: None,
       target_override_managed: false,
     }) {
-      route::RouteDecision::Ready(AuthorizedRouteTargets::Byok(mut candidates)) => {
+      route::RouteDecision::Ready(mut candidates) => {
         candidates.truncate(1);
-        AuthorizedRouteTargets::Byok(candidates)
+        candidates
       }
-      route::RouteDecision::Ready(targets) => targets,
       route::RouteDecision::Denied(reason) => return Err(RuntimeError::invalid_input(reason_name(reason))),
       route::RouteDecision::NoRoute(reason) => return Err(RuntimeError::invalid_state(reason_name(reason))),
     };
@@ -115,7 +115,7 @@ impl BackgroundEmbeddingProvider {
       config,
       slot,
       profiles,
-      targets,
+      candidates,
     })
   }
 
@@ -135,7 +135,13 @@ impl BackgroundEmbeddingProvider {
     if target.fingerprint != expected_fingerprint {
       return Err(RuntimeError::invalid_state("embedding_space_changed"));
     }
-    let managed_credential = resolve_managed_credential(&authorized.targets, &self.managed_token_providers).await?;
+    let managed_credentials = resolve_managed_credentials(
+      &authorized.config,
+      &authorized.profiles,
+      &authorized.candidates,
+      &self.managed_token_providers,
+    )
+    .await?;
     let request = llm_adapter::router::ExecutableRequest::Embedding(llm_adapter::core::EmbeddingRequest {
       model: target.model_id,
       inputs,
@@ -145,9 +151,9 @@ impl BackgroundEmbeddingProvider {
     let config = authorized.config;
     let slot = authorized.slot;
     let profiles = authorized.profiles;
-    let targets = authorized.targets;
+    let candidates = authorized.candidates;
     tokio::task::spawn_blocking(move || {
-      dispatch::execute_embeddings(config, slot, request, profiles, targets, managed_credential)
+      dispatch::execute_embeddings(config, slot, request, profiles, candidates, managed_credentials)
     })
     .await
     .map_err(|error| RuntimeError::invalid_state(format!("embedding execution task failed: {error}")))?
@@ -155,50 +161,33 @@ impl BackgroundEmbeddingProvider {
 }
 
 fn target_from_route(authorized: &AuthorizedCopilotRoute) -> RuntimeResult<EmbeddingTarget> {
-  let (route_source, provider, model_id, endpoint_identity) = match &authorized.targets {
-    AuthorizedRouteTargets::Managed(target) => (
-      "managed",
-      target.provider.as_str().to_string(),
-      target.target.wire_model().to_string(),
-      if target.provider.uses_default_endpoint(&target.credential_config) {
-        "ProviderDefault".to_string()
-      } else {
-        format!("Custom({:?})", target.target.endpoint())
-      },
-    ),
-    AuthorizedRouteTargets::Byok(candidates) => {
-      let candidate = candidates
-        .first()
-        .ok_or_else(|| RuntimeError::invalid_state("embedding_route_unavailable"))?;
-      let profile = authorized
-        .profiles
-        .get(candidate.profile_index)
-        .ok_or_else(|| RuntimeError::invalid_state("invalid embedding route profile"))?;
-      if profile.source == route::ProfileSource::Local {
-        return Err(RuntimeError::invalid_state("embedding_route_unavailable"));
-      }
-      let model = profile
-        .models
-        .get(candidate.model_index)
-        .ok_or_else(|| RuntimeError::invalid_state("invalid embedding route model"))?;
-      (
-        "byok",
-        profile.provider.clone(),
-        model.model_id.clone(),
-        match &profile.endpoint {
-          crate::llm::byok::ByokEndpoint::ProviderDefault => "ProviderDefault".to_string(),
-          crate::llm::byok::ByokEndpoint::OpenAiCompatible { url, .. } => format!("Custom({url:?})"),
-        },
-      )
-    }
+  let candidate = authorized
+    .candidates
+    .first()
+    .ok_or_else(|| RuntimeError::invalid_state("embedding_route_unavailable"))?;
+  let profile = authorized
+    .profiles
+    .get(candidate.profile_index)
+    .ok_or_else(|| RuntimeError::invalid_state("invalid embedding route profile"))?;
+  let model = profile
+    .models
+    .get(candidate.model_index)
+    .ok_or_else(|| RuntimeError::invalid_state("invalid embedding route model"))?;
+  let route_source = match profile.source {
+    route::ProfileSource::Server => "byok",
+    route::ProfileSource::Managed => "managed",
+    route::ProfileSource::Local => return Err(RuntimeError::invalid_state("embedding_route_unavailable")),
   };
-  let endpoint_fingerprint = hex::encode(Sha256::digest(endpoint_identity.as_bytes()));
-  let identity = format!("{route_source}|{provider}|{endpoint_fingerprint}|{model_id}|1024|cosine|1");
+  let endpoint_fingerprint = hex::encode(Sha256::digest(format!("{:?}", profile.endpoint).as_bytes()));
+  let identity = format!(
+    "{route_source}|{}|{endpoint_fingerprint}|{}|1024|cosine|1",
+    profile.provider, model.model_id
+  );
   Ok(EmbeddingTarget {
     fingerprint: hex::encode(Sha256::digest(identity.as_bytes())),
     route_source,
-    provider,
-    model_id,
+    provider: profile.provider.clone(),
+    model_id: model.model_id.clone(),
     endpoint_fingerprint,
   })
 }
@@ -233,9 +222,9 @@ impl BackendRuntime {
 
 impl BackendRuntime {
   async fn execute_copilot_inner(&self, input: CopilotExecuteInput) -> RuntimeResult<String> {
-    let (config, slot, request, profiles, targets, managed_credential) = self.prepare_copilot(input).await?;
+    let (config, slot, request, profiles, candidates, managed_credentials) = self.prepare_copilot(input).await?;
     let output = tokio::task::spawn_blocking(move || {
-      dispatch::execute(config, slot, request, profiles, targets, managed_credential)
+      dispatch::execute(config, slot, request, profiles, candidates, managed_credentials)
     })
     .await
     .map_err(|error| RuntimeError::invalid_state(format!("copilot execution task failed: {error}")))??;
@@ -274,15 +263,26 @@ impl BackendRuntime {
         slot,
       )
       .await?;
-    let managed_credential = resolve_managed_credential(&authorized.targets, &self.managed_token_providers).await?;
+    let managed_credentials = self
+      .resolve_managed_credentials(&authorized.config, &authorized.profiles, &authorized.candidates)
+      .await?;
     Ok((
       authorized.config,
       authorized.slot,
       request,
       authorized.profiles,
-      authorized.targets,
-      managed_credential,
+      authorized.candidates,
+      managed_credentials,
     ))
+  }
+
+  async fn resolve_managed_credentials(
+    &self,
+    config: &BackendRuntimeConfig,
+    profiles: &[AuthorizedProviderProfile],
+    candidates: &[AuthorizedTargetRef],
+  ) -> RuntimeResult<HashMap<String, Zeroizing<String>>> {
+    resolve_managed_credentials(config, profiles, candidates, &self.managed_token_providers).await
   }
 
   async fn authorize_copilot_route(
@@ -298,35 +298,47 @@ impl BackendRuntime {
       &self.pool().await?,
       &config,
       context::ProfileLoadInput {
+        slot: &slot,
+        built_in_route_id: input.built_in_route_id.as_deref(),
         workspace_id: input.workspace_id.as_deref(),
         user_id: input.user_id.as_deref(),
         local_lease_id: input.local_lease_id.as_deref(),
         access: &input.access,
+        managed_target_id: input.managed_target_id.as_deref(),
       },
     )
     .await?;
     if input.managed_target_id.is_some() && input.target_override.is_some() {
       return Err(RuntimeError::invalid_input("multiple_target_selections"));
     }
-    let managed_target = context::load_managed_target(
-      &config.copilot,
-      &slot,
-      input.built_in_route_id.as_deref(),
-      input.access.managed_tier,
-      input.managed_target_id.as_deref(),
-    )?;
-    let target_override = input.target_override.map(|target| route::TargetOverride {
-      profile_id: target.profile_id,
-      model_id: target.model_id,
-    });
-    let targets = match route::decide(route::RoutePolicyInput {
+    let target_override = if let Some(target_id) = input.managed_target_id.as_deref() {
+      let model_id =
+        route::managed_selected_target(input.built_in_route_id.as_deref(), target_id, input.access.managed_tier)
+          .ok_or_else(|| RuntimeError::invalid_input("managed_target_unavailable"))?;
+      let profile = profiles
+        .iter()
+        .find(|profile| {
+          profile.source == route::ProfileSource::Managed
+            && profile.models.iter().any(|model| model.model_id == model_id)
+        })
+        .ok_or_else(|| RuntimeError::invalid_state("managed_target_unavailable"))?;
+      Some(route::TargetOverride {
+        profile_id: profile.profile_id.clone(),
+        model_id,
+      })
+    } else {
+      input.target_override.map(|target| route::TargetOverride {
+        profile_id: target.profile_id,
+        model_id: target.model_id,
+      })
+    };
+    let candidates = match route::decide(route::RoutePolicyInput {
       slot: &slot,
       deployment: config.deployment,
       byok_enabled: config.copilot.byok.enabled,
       access_available: input.access.route_allowed
         || route::quota_policy(&slot, input.built_in_route_id.as_deref()) != route::QuotaPolicy::Metered,
       profiles: &profiles,
-      managed_target: managed_target.as_ref(),
       target_override: target_override.as_ref(),
       target_override_managed: input.managed_target_id.is_some(),
     }) {
@@ -342,40 +354,52 @@ impl BackendRuntime {
       config,
       slot,
       profiles,
-      targets,
+      candidates,
     })
   }
 }
 
-async fn resolve_managed_credential(
-  targets: &AuthorizedRouteTargets,
+async fn resolve_managed_credentials(
+  config: &BackendRuntimeConfig,
+  profiles: &[AuthorizedProviderProfile],
+  candidates: &[AuthorizedTargetRef],
   cache: &ManagedTokenProviderCache,
-) -> RuntimeResult<Option<Zeroizing<String>>> {
-  let AuthorizedRouteTargets::Managed(target) = targets else {
-    return Ok(None);
-  };
-  let plan = target.credential_plan.as_ref();
-  let token_provider = if matches!(plan, llm_adapter::backend::CredentialPlan::GoogleOAuth { .. }) {
-    Some(managed_token_provider(target, cache).await?)
-  } else {
-    None
-  };
-  dispatch::managed_credential(plan, &target.credential_config, token_provider)
-    .await
-    .map(Zeroizing::new)
-    .map(Some)
+) -> RuntimeResult<HashMap<String, Zeroizing<String>>> {
+  let mut credentials = HashMap::new();
+  for candidate in candidates {
+    let profile = profiles
+      .get(candidate.profile_index)
+      .ok_or_else(|| RuntimeError::invalid_state("invalid authorized route profile"))?;
+    let CredentialRef::Managed { profile_id } = &profile.credential_ref else {
+      continue;
+    };
+    if credentials.contains_key(profile_id) {
+      continue;
+    }
+    let managed = context::managed_profile(&config.copilot, profile_id)?;
+    let token_provider = if matches!(managed.provider.as_str(), "geminiVertex" | "anthropicVertex") {
+      Some(managed_token_provider(managed, cache).await?)
+    } else {
+      None
+    };
+    credentials.insert(
+      profile_id.clone(),
+      Zeroizing::new(dispatch::managed_credential(managed, token_provider).await?),
+    );
+  }
+  Ok(credentials)
 }
 
 async fn managed_token_provider(
-  target: &ResolvedManagedTarget,
+  profile: &CopilotManagedProfileConfig,
   cache: &ManagedTokenProviderCache,
 ) -> RuntimeResult<Arc<dyn TokenProvider>> {
-  let config = serde_json::to_vec(&target.credential_config)
-    .map_err(|error| RuntimeError::json("serialize managed Google profile failed", error))?;
+  let config = serde_json::to_vec(&profile.config)
+    .map_err(|error| RuntimeError::json("serialize managed Vertex profile failed", error))?;
   let cache_key = format!(
-    "{}:{:?}:{}",
-    target.profile_id,
-    target.provider,
+    "{}:{}:{}",
+    profile.id,
+    profile.provider,
     hex::encode(Sha256::digest(config))
   );
   let cell = {
@@ -385,7 +409,7 @@ async fn managed_token_provider(
     Arc::clone(providers.entry(cache_key).or_insert_with(|| Arc::new(OnceCell::new())))
   };
   cell
-    .get_or_try_init(|| dispatch::create_google_token_provider(&target.credential_plan))
+    .get_or_try_init(|| dispatch::create_vertex_token_provider(profile))
     .await
     .map(Arc::clone)
 }

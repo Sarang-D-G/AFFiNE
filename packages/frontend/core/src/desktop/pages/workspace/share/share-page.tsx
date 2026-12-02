@@ -198,8 +198,10 @@ const SharePageInner = ({
 
   useEffect(() => {
     if (resolvedPublishMode === null) return;
+    if (editor || workspace || page) return;
 
-    const { workspace: sharedWorkspace, dispose } = workspacesService.open(
+    // create a workspace for share page
+    const { workspace: sharedWorkspace } = workspacesService.open(
       {
         metadata: {
           id: workspaceId,
@@ -218,56 +220,30 @@ const SharePageInner = ({
             },
           },
           blob: {
-            name: BUILD_CONFIG.isElectron
-              ? 'SqliteBlobStorage'
-              : 'IndexedDBBlobStorage',
+            name: 'CloudBlobStorage',
             opts: {
               id: workspaceId,
-              flavour: 'affine-cloud',
-              type: 'workspace',
+              serverBaseUrl: serverService.server.baseUrl,
             },
           },
         },
-        remotes: {
-          cloud: {
-            blob: {
-              name: 'CloudBlobStorage',
-              opts: {
-                id: workspaceId,
-                serverBaseUrl: serverService.server.baseUrl,
-              },
-            },
-          },
-        },
+        remotes: {},
       }
     );
-    const controller = new AbortController();
 
     setWorkspace(sharedWorkspace);
-    setPage(null);
-    setEditor(null);
 
-    (async () => {
-      try {
-        await sharedWorkspace.engine.doc.waitForDocLoaded(
-          sharedWorkspace.id,
-          controller.signal
-        );
-        if (controller.signal.aborted) return;
-
+    sharedWorkspace.engine.doc
+      .waitForDocLoaded(sharedWorkspace.id)
+      .then(async () => {
         const docsService = sharedWorkspace.scope.get(DocsService);
         await waitForSharedDocRecord(docsService, docId);
-        if (controller.signal.aborted) return;
 
         const { doc } = docsService.open(docId);
         doc.blockSuiteDoc.load();
         doc.blockSuiteDoc.readonly = true;
 
-        await sharedWorkspace.engine.doc.waitForDocLoaded(
-          docId,
-          controller.signal
-        );
-        if (controller.signal.aborted) return;
+        await sharedWorkspace.engine.doc.waitForDocLoaded(docId);
 
         if (!doc.blockSuiteDoc.root) {
           throw new Error('Doc is empty');
@@ -283,8 +259,8 @@ const SharePageInner = ({
         }
 
         setEditor(editor);
-      } catch (err) {
-        if (controller.signal.aborted) return;
+      })
+      .catch(err => {
         console.error(err);
         if (isSharePagePermissionError(err)) {
           setNoPermission(true);
@@ -297,18 +273,15 @@ const SharePageInner = ({
         }
 
         setLoadFailed(true);
-      }
-    })().catch(console.error);
-
-    return () => {
-      controller.abort();
-      dispose();
-    };
+      });
   }, [
     docId,
+    editor,
+    page,
     resolvedPublishMode,
     selector,
     workspaceId,
+    workspace,
     workspacesService,
     serverService.server.baseUrl,
   ]);

@@ -1,5 +1,4 @@
 import type {
-  BlobSource,
   BlobStorage,
   DocStorage,
   ListedBlobRecord,
@@ -11,11 +10,6 @@ import { createIdentifier, type LiveData } from '@toeverything/infra';
 import type { WorkspaceProfileInfo } from '../entities/profile';
 import type { Workspace } from '../entities/workspace';
 import type { WorkspaceMetadata } from '../metadata';
-
-export interface WorkspaceBlobSourceSession {
-  close(): Promise<void>;
-  get(blob: string): Promise<Blob | null>;
-}
 
 export interface WorkspaceFlavourProvider {
   flavour: string;
@@ -49,20 +43,11 @@ export interface WorkspaceFlavourProvider {
     signal?: AbortSignal
   ): Promise<WorkspaceProfileInfo | undefined>;
 
-  getWorkspaceBlob(
-    id: string,
-    blob: string,
-    source?: BlobSource
-  ): Promise<Blob | null>;
+  getWorkspaceBlob(id: string, blob: string): Promise<Blob | null>;
 
-  openWorkspaceBlobSource?(
-    id: string,
-    source: BlobSource
-  ): WorkspaceBlobSourceSession;
+  listBlobs(workspaceId: string): Promise<ListedBlobRecord[]>;
 
-  listManageableBlobs(workspaceId: string): Promise<ListedBlobRecord[]>;
-
-  deleteManagedBlob(
+  deleteBlob(
     workspaceId: string,
     blob: string,
     permanent: boolean

@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 
-import { BackendRuntimeProvider } from '../../../core/backend-runtime';
+import { Config } from '../../../base/config';
 import { PermissionAccess } from '../../../core/permission';
 import {
   RealtimeRegistry,
@@ -17,7 +17,7 @@ export class CopilotEmbeddingRealtimeProvider implements OnModuleInit {
     private readonly ac: PermissionAccess,
     private readonly embedding: NativeEmbeddingService,
     private readonly registry: RealtimeRegistry,
-    private readonly runtime: BackendRuntimeProvider
+    private readonly config: Config
   ) {}
 
   onModuleInit() {
@@ -47,10 +47,11 @@ export class CopilotEmbeddingRealtimeProvider implements OnModuleInit {
   }
 
   private async assertCopilot(userId: string, workspaceId: string) {
-    assertCopilotEnabled(this.runtime.copilotEnabled());
+    assertCopilotEnabled(this.config);
     await this.ac
       .user(userId)
       .workspace(workspaceId)
+      .allowLocal()
       .assert('Workspace.Copilot');
   }
 }

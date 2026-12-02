@@ -82,9 +82,7 @@ const OpenAppSignInRedirect = () => {
           payload: next ? { code, next } : { code },
           server: location.origin,
         });
-        Promise.resolve(
-          navigate(buildOpenAppUrlRoute(urlToOpen), { replace: true })
-        ).catch(console.error);
+        navigate(buildOpenAppUrlRoute(urlToOpen), { replace: true });
       })
       .catch(console.error);
   }, [authService, navigate, next, scheme]);

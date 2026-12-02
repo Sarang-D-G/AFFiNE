@@ -5,29 +5,14 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Redis as IORedis, RedisOptions } from 'ioredis';
-import { omit } from 'lodash-es';
 
-import { ServerConfigHandle } from '../../native';
+import { Config } from '../config';
 
 function redisOptions(options: RedisOptions) {
   return {
     ...(env.testing ? { lazyConnect: true } : {}),
     ...options,
   };
-}
-
-function redisConnection(
-  handle: ServerConfigHandle,
-  dbOffset: number
-): [string, RedisOptions] {
-  const url = new URL(handle.redisUrl() ?? 'redis://localhost:6379/0');
-  const db = Number(url.pathname.slice(1) || 0) + dbOffset;
-  url.pathname = `/${db}`;
-  const options = omit(
-    JSON.parse(handle.redisNodeOptionsJson()) as RedisOptions,
-    ['host', 'port', 'db', 'username', 'password']
-  );
-  return [url.toString(), redisOptions(options)];
 }
 
 class Redis extends IORedis implements OnModuleInit, OnModuleDestroy {
@@ -68,21 +53,48 @@ class Redis extends IORedis implements OnModuleInit, OnModuleDestroy {
 
 @Injectable()
 export class CacheRedis extends Redis {
-  constructor(handle: ServerConfigHandle) {
-    super(...redisConnection(handle, 0));
+  constructor(config: Config) {
+    super(redisOptions({ ...config.redis, ...config.redis.ioredis }));
   }
 }
 
 @Injectable()
 export class SessionRedis extends Redis {
-  constructor(handle: ServerConfigHandle) {
-    super(...redisConnection(handle, 2));
+  constructor(config: Config) {
+    super(
+      redisOptions({
+        ...config.redis,
+        ...config.redis.ioredis,
+        db: (config.redis.db ?? 0) + 2,
+      })
+    );
   }
 }
 
 @Injectable()
 export class SocketIoRedis extends Redis {
-  constructor(handle: ServerConfigHandle) {
-    super(...redisConnection(handle, 3));
+  constructor(config: Config) {
+    super(
+      redisOptions({
+        ...config.redis,
+        ...config.redis.ioredis,
+        db: (config.redis.db ?? 0) + 3,
+      })
+    );
+  }
+}
+
+@Injectable()
+export class QueueRedis extends Redis {
+  constructor(config: Config) {
+    super(
+      redisOptions({
+        ...config.redis,
+        ...config.redis.ioredis,
+        db: (config.redis.db ?? 0) + 4,
+        // required explicitly set to `null` by bullmq
+        maxRetriesPerRequest: null,
+      })
+    );
   }
 }

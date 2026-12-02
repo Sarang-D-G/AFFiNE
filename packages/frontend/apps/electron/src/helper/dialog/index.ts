@@ -1,4 +1,4 @@
-import { loadDBFile, saveDBFileAs, selectMarkdownSyncFolder } from './dialog';
+import { loadDBFile, saveDBFileAs, selectDBFileLocation } from './dialog';
 
 export const dialogHandlers = {
   loadDBFile: async () => {
@@ -7,7 +7,7 @@ export const dialogHandlers = {
   saveDBFileAs: async (universalId: string, name: string) => {
     return saveDBFileAs(universalId, name);
   },
-  selectMarkdownSyncFolder: async () => {
-    return selectMarkdownSyncFolder();
+  selectDBFileLocation: async () => {
+    return selectDBFileLocation();
   },
 };

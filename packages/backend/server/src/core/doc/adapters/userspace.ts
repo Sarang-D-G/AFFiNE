@@ -37,6 +37,10 @@ export class PgUserspaceDocStorageAdapter extends DocStorageAdapter {
     return false;
   }
 
+  override async rollbackDoc() {
+    return;
+  }
+
   override async getDoc(spaceId: string, docId: string) {
     return await this.getDocSnapshot(spaceId, docId);
   }
@@ -45,16 +49,14 @@ export class PgUserspaceDocStorageAdapter extends DocStorageAdapter {
     userId: string,
     docId: string,
     updates: Uint8Array[],
-    editorId = userId,
-    _expectedPermissionGeneration?: number,
-    _writeIntent?: 'update_doc' | 'create_doc',
-    _protocolVersion?: number
+    editorId?: string
   ) {
     if (!updates.length) {
-      return { timestamp: 0, created: false };
+      return 0;
     }
 
-    await this.assertValidDocUpdates(updates);
+    updates = await this.filterValidDocUpdates(userId, docId, updates);
+    if (!updates.length) return 0;
 
     await using _lock = await this.lockDocForUpdate(userId, docId);
     const snapshot = await this.getDocSnapshot(userId, docId);
@@ -76,18 +78,7 @@ export class PgUserspaceDocStorageAdapter extends DocStorageAdapter {
       editor: editorId,
     });
 
-    return { timestamp, created: snapshot === null };
-  }
-
-  async pushDocUpdatesTrusted(
-    userId: string,
-    docId: string,
-    updates: Uint8Array[],
-    editorId = userId,
-    _expectedCurrentTimestamp?: number
-  ) {
-    return (await this.pushDocUpdates(userId, docId, updates, editorId))
-      .timestamp;
+    return timestamp;
   }
 
   async deleteDoc(userId: string, docId: string) {

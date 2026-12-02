@@ -117,8 +117,8 @@ const PageOperationCellMenuItem = ({
       confirmButtonOptions: {
         variant: 'error',
       },
-      onConfirm: async () => {
-        await docRecord.moveToTrash();
+      onConfirm: () => {
+        docRecord.moveToTrash();
       },
     });
   }, [docRecord, openConfirmModal, t]);

@@ -1,10 +1,7 @@
 import { getEmbedCardIcons } from '@blocksuite/affine-block-embed';
 import { LoadingIcon, WebIcon16 } from '@blocksuite/affine-components/icons';
 import { ImageProxyService } from '@blocksuite/affine-shared/adapters';
-import {
-  LinkPreviewServiceIdentifier,
-  ThemeProvider,
-} from '@blocksuite/affine-shared/services';
+import { ThemeProvider } from '@blocksuite/affine-shared/services';
 import { getHostName } from '@blocksuite/affine-shared/utils';
 import { SignalWatcher, WithDisposable } from '@blocksuite/global/lit';
 import { OpenInNewIcon } from '@blocksuite/icons/lit';
@@ -70,11 +67,7 @@ export class BookmarkCard extends SignalWatcher(
     const titleIcon = this.loading
       ? LoadingIcon()
       : icon
-        ? html`<img
-            src=${imageProxyService.buildUrl(icon)}
-            alt="icon"
-            crossorigin="anonymous"
-          />`
+        ? html`<img src=${imageProxyService.buildUrl(icon)} alt="icon" />`
         : WebIcon16;
 
     const descriptionText = this.loading
@@ -87,11 +80,7 @@ export class BookmarkCard extends SignalWatcher(
 
     const bannerImage =
       !this.loading && image
-        ? html`<img
-            src=${imageProxyService.buildUrl(image)}
-            alt="banner"
-            crossorigin="anonymous"
-          />`
+        ? html`<img src=${imageProxyService.buildUrl(image)} alt="banner" />`
         : EmbedCardBannerIcon;
 
     return html`
@@ -122,11 +111,6 @@ export class BookmarkCard extends SignalWatcher(
         </div>
         <div class="affine-bookmark-banner">${bannerImage}</div>
       </div>
-      <affine-link-preview-details
-        .url=${url}
-        .floating=${isGfxBlockComponent(this.bookmark)}
-        .provider=${this.bookmark.std.get(LinkPreviewServiceIdentifier)}
-      ></affine-link-preview-details>
     `;
   }
 

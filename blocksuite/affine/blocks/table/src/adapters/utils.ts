@@ -83,7 +83,7 @@ export const processTable = (
     };
     sortedColumns.forEach(col => {
       const cell = cells[`${r.rowId}:${col.columnId}`];
-      if (!cell || !cell.text) {
+      if (!cell) {
         row.cells.push({
           value: {
             delta: [],
@@ -92,10 +92,7 @@ export const processTable = (
         return;
       }
       row.cells.push({
-        value:
-          typeof cell.text === 'string'
-            ? { delta: [{ insert: cell.text }] }
-            : cell.text,
+        value: cell.text,
       });
     });
     table.rows.push(row);

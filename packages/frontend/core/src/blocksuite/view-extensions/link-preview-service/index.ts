@@ -5,10 +5,7 @@ import {
 import { FrameworkProvider } from '@toeverything/infra';
 import { z } from 'zod';
 
-import {
-  patchImageProxyService,
-  patchLinkPreviewService,
-} from './link-preview-service';
+import { patchLinkPreviewService } from './link-preview-service';
 
 const optionsSchema = z.object({
   framework: z.instanceof(FrameworkProvider).optional(),
@@ -30,9 +27,6 @@ export class AffineLinkPreviewExtension extends ViewExtensionProvider<AffineLink
       return;
     }
     const { framework } = options;
-    context.register([
-      patchLinkPreviewService(framework),
-      patchImageProxyService(framework),
-    ]);
+    context.register(patchLinkPreviewService(framework));
   }
 }

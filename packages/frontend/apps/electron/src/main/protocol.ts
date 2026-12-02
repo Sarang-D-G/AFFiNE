@@ -3,12 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import { app, net, protocol, session } from 'electron';
 
-import {
-  anotherHost,
-  anotherOrigin,
-  mainHost,
-  mainWindowOrigin,
-} from '../shared/internal-origin';
+import { anotherHost, mainHost } from '../shared/internal-origin';
 import {
   isPathInsideBase,
   isWindows,
@@ -159,16 +154,6 @@ const needRefererDomains = [
   /^(?:[a-zA-Z0-9-]+\.)*googlevideo\.com$/,
 ];
 const defaultReferer = 'https://client.affine.local/';
-const workerEndpointPaths = new Set([
-  '/api/worker/image-proxy',
-  '/api/worker/link-preview',
-]);
-const internalOrigins = new Set([mainWindowOrigin, anotherOrigin]);
-
-function hasHeader(headers: Record<string, string>, name: string) {
-  const lower = name.toLowerCase();
-  return Object.keys(headers).some(key => key.toLowerCase() === lower);
-}
 const affineDomains = [
   /^(?:[a-z0-9-]+\.)*usercontent\.affine\.pro$/i,
   /^(?:[a-z0-9-]+\.)*affine\.pro$/i,
@@ -218,7 +203,7 @@ function allowCors(
   headers: Record<string, string[]>,
   origin: string = 'assets://.'
 ) {
-  // Object-storage upload and Copilot URLs do not include application CORS headers.
+  // Signed blob URLs redirect to *.usercontent.affine.pro without CORS headers.
   setHeader(headers, 'Access-Control-Allow-Origin', origin);
   setHeader(headers, 'Access-Control-Allow-Credentials', 'true');
   setHeader(headers, 'Access-Control-Allow-Methods', 'GET, HEAD, PUT, OPTIONS');
@@ -243,7 +228,7 @@ export async function registerProtocol() {
         if (responseHeaders) {
           const { protocol, hostname } = new URL(url);
 
-          // Adjust CORS for local assets and application-owned object storage.
+          // Adjust CORS for assets responses and allow blob redirects on affine domains
           if (protocol === 'assets:') {
             delete responseHeaders['access-control-allow-origin'];
             delete responseHeaders['access-control-allow-headers'];
@@ -292,20 +277,8 @@ export async function registerProtocol() {
       const needReferer = needRefererDomains.some(regex =>
         regex.test(hostname)
       );
-      if (needReferer && !hasHeader(details.requestHeaders, 'Referer')) {
+      if (needReferer && !details.requestHeaders['Referer']) {
         details.requestHeaders['Referer'] = defaultReferer;
-      }
-
-      const isHttp = url.protocol === 'http:' || url.protocol === 'https:';
-      if (
-        isHttp &&
-        workerEndpointPaths.has(url.pathname) &&
-        details.initiatorOrigin &&
-        internalOrigins.has(details.initiatorOrigin) &&
-        !hasHeader(details.requestHeaders, 'Origin') &&
-        !hasHeader(details.requestHeaders, 'Referer')
-      ) {
-        details.requestHeaders['Referer'] = `${details.initiatorOrigin}/`;
       }
     })()
       .catch(err => {

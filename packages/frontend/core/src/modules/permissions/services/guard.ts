@@ -37,7 +37,7 @@ export class GuardService extends Service {
   >({});
 
   private readonly docPermissions$ = new LiveData<
-    Record<string, Partial<Record<DocPermissionActions, boolean>> | false>
+    Record<string, Partial<Record<DocPermissionActions, boolean>>>
   >({});
 
   private readonly isAdmin$ = LiveData.computed(get => {
@@ -73,15 +73,14 @@ export class GuardService extends Service {
                 map(permissions => permissions[docId] ?? {})
               )
             : this.workspacePermissions$.asObservable()) as Observable<
-            Record<string, boolean> | false
+            Record<string, boolean>
           >,
           this.isAdmin$,
         ]).subscribe(([permissions, isAdmin]) => {
           if (isAdmin) {
             return subscriber.next(true);
           }
-          const current =
-            permissions === false ? false : (permissions[action] ?? undefined);
+          const current = permissions[action] ?? undefined;
           if (current !== prev) {
             prev = current;
             subscriber.next(current);
@@ -114,9 +113,7 @@ export class GuardService extends Service {
       ? this.loadDocPermission(docId)
       : this.loadWorkspacePermission());
 
-    return permissions === false
-      ? false
-      : (permissions[action as keyof typeof permissions] ?? false);
+    return permissions[action as keyof typeof permissions] ?? false;
   }
 
   revalidateCan<T extends WorkspacePermissionActions | DocPermissionActions>(

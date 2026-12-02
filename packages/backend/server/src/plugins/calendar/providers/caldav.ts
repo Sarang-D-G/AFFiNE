@@ -849,17 +849,24 @@ export class CalDAVProvider extends CalendarProvider {
       params.preset.authType ?? 'auto'
     );
 
-    const { discoveryUrl, principalUrl } = await this.fetchCurrentUserPrincipal(
+    const discoveryUrl = await this.resolveDiscoveryUrl(
       client,
       params.preset.serverUrl
     );
+    const principalUrl = await this.fetchCurrentUserPrincipal(
+      client,
+      discoveryUrl
+    );
     const calendarHomeUrl = await this.fetchCalendarHomeSet(
       client,
-      principalUrl
+      principalUrl,
+      discoveryUrl
     );
+    const providerAccountId =
+      principalUrl || `${params.username}@${new URL(discoveryUrl).hostname}`;
 
     return {
-      providerAccountId: principalUrl,
+      providerAccountId,
       serverUrl: discoveryUrl,
       principalUrl,
       calendarHomeUrl,
@@ -998,9 +1005,25 @@ export class CalDAVProvider extends CalendarProvider {
     return [403, 404, 409, 410, 501].includes(status);
   }
 
+  private async resolveDiscoveryUrl(client: CalDAVClient, serverUrl: string) {
+    const wellKnownUrl = new URL('/.well-known/caldav', serverUrl).toString();
+    const response = await client.request(wellKnownUrl, { method: 'GET' });
+    if (response.ok) {
+      return response.url;
+    }
+    if ([400, 404, 405, 501].includes(response.status)) {
+      return serverUrl;
+    }
+    const text = await response.text();
+    throw new CalendarProviderRequestError({
+      status: response.status,
+      message: text,
+    });
+  }
+
   private async fetchCurrentUserPrincipal(
     client: CalDAVClient,
-    serverUrl: string
+    baseUrl: string
   ) {
     const body = `<?xml version="1.0" encoding="UTF-8"?>
 <D:propfind xmlns:D="DAV:">
@@ -1009,22 +1032,14 @@ export class CalDAVProvider extends CalendarProvider {
   </D:prop>
 </D:propfind>`;
 
-    const init: RequestInit = {
+    const response = await client.request(baseUrl, {
       method: 'PROPFIND',
       headers: {
         Depth: '0',
         'Content-Type': 'application/xml; charset=utf-8',
       },
       body,
-    };
-    const wellKnownUrl = new URL('/.well-known/caldav', serverUrl).toString();
-    let response = await client.request(wellKnownUrl, init);
-    if (
-      [400, 404, 405, 501].includes(response.status) &&
-      wellKnownUrl !== serverUrl
-    ) {
-      response = await client.request(serverUrl, init);
-    }
+    });
 
     const text = await response.text();
     if (!response.ok) {
@@ -1039,7 +1054,7 @@ export class CalDAVProvider extends CalendarProvider {
     const prop = getPropstat(first);
     const principal = extractHrefValue(
       prop?.['current-user-principal'] ?? prop?.['principal-url'],
-      response.url
+      baseUrl
     );
     if (!principal) {
       throw new CalendarProviderRequestError({
@@ -1047,12 +1062,13 @@ export class CalDAVProvider extends CalendarProvider {
         message: 'CalDAV principal not found.',
       });
     }
-    return { discoveryUrl: response.url, principalUrl: principal };
+    return principal;
   }
 
   private async fetchCalendarHomeSet(
     client: CalDAVClient,
-    principalUrl: string
+    principalUrl: string,
+    baseUrl: string
   ) {
     const body = `<?xml version="1.0" encoding="UTF-8"?>
 <D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
@@ -1081,7 +1097,7 @@ export class CalDAVProvider extends CalendarProvider {
     const { responses } = parseMultistatus(text);
     const first = responses[0];
     const prop = getPropstat(first);
-    const home = extractHrefValue(prop?.['calendar-home-set'], response.url);
+    const home = extractHrefValue(prop?.['calendar-home-set'], baseUrl);
     if (!home) {
       throw new CalendarProviderRequestError({
         status: 500,

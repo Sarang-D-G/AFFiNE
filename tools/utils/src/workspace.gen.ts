@@ -1209,7 +1209,6 @@ export const PackageList = [
     location: 'packages/frontend/apps/electron',
     name: '@affine/electron',
     workspaceDependencies: [
-      'tools/cli',
       'tools/utils',
       'packages/common/auth',
       'packages/frontend/i18n',
@@ -1423,7 +1422,7 @@ export const PackageList = [
   {
     location: 'tools/cli',
     name: '@affine-tools/cli',
-    workspaceDependencies: ['tools/utils'],
+    workspaceDependencies: ['tools/utils', 'packages/common/s3-compat'],
   },
   {
     location: 'tools/commitlint',
@@ -1448,7 +1447,7 @@ export const PackageList = [
   {
     location: 'tools/revert-update',
     name: '@affine/revert-update',
-    workspaceDependencies: ['tools/cli', 'packages/backend/native'],
+    workspaceDependencies: ['tools/cli'],
   },
   {
     location: 'tools/utils',

@@ -13,7 +13,6 @@ import {
   LockIcon,
   MoreHorizontalIcon,
 } from '@blocksuite/icons/rc';
-import { CreditCardIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -23,7 +22,6 @@ import type { UserType } from '../schema';
 import { DeleteAccountDialog } from './delete-account';
 import { DisableAccountDialog } from './disable-account';
 import { EnableAccountDialog } from './enable-account';
-import { PaymentReviewPanel } from './payment-review';
 import { ResetPasswordDialog } from './reset-password';
 import {
   useDeleteUser,
@@ -42,7 +40,7 @@ export function DataTableRowActions({ user }: DataTableRowActionsProps) {
   const [resetPasswordDialogOpen, setResetPasswordDialogOpen] = useState(false);
   const [disableDialogOpen, setDisableDialogOpen] = useState(false);
   const [enableDialogOpen, setEnableDialogOpen] = useState(false);
-  const [pendingPanel, setPendingPanel] = useState<'edit' | 'payment'>();
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const {
     openPanel,
     isOpen,
@@ -149,28 +147,20 @@ export function DataTableRowActions({ user }: DataTableRowActionsProps) {
     setHasDirtyChanges,
   ]);
 
-  const openPaymentReview = useCallback(() => {
-    setPanelContent(
-      <PaymentReviewPanel key={crypto.randomUUID()} user={user} />
-    );
-    openPanel();
-  }, [openPanel, setPanelContent, user]);
-
-  const openAccountPanel = (panel: 'edit' | 'payment') => {
+  const handleEdit = useCallback(() => {
     if (hasDirtyChanges) {
-      setPendingPanel(panel);
-    } else if (panel === 'edit') {
-      handleConfirm();
-    } else {
-      openPaymentReview();
+      setDiscardDialogOpen(true);
+      return;
     }
-  };
+    setHasDirtyChanges(false);
+    handleConfirm();
+  }, [handleConfirm, hasDirtyChanges, setHasDirtyChanges]);
 
-  const handleDiscardConfirm = () => {
-    setPendingPanel(undefined);
-    if (pendingPanel === 'edit') handleConfirm();
-    if (pendingPanel === 'payment') openPaymentReview();
-  };
+  const handleDiscardConfirm = useCallback(() => {
+    setDiscardDialogOpen(false);
+    setHasDirtyChanges(false);
+    handleConfirm();
+  }, [handleConfirm, setHasDirtyChanges]);
 
   return (
     <div className="flex justify-end items-center">
@@ -187,21 +177,12 @@ export function DataTableRowActions({ user }: DataTableRowActionsProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[214px] p-1.5">
           <DropdownMenuItem
-            onSelect={() => openAccountPanel('edit')}
+            onSelect={handleEdit}
             className="px-2 py-[6px] text-sm font-normal gap-2 cursor-pointer"
           >
             <EditIcon fontSize={20} />
             Edit
           </DropdownMenuItem>
-          {!environment.isSelfHosted && (
-            <DropdownMenuItem
-              onSelect={() => openAccountPanel('payment')}
-              className="px-2 py-[6px] text-sm font-normal gap-2 cursor-pointer"
-            >
-              <CreditCardIcon size={20} />
-              Payment review
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem
             className="px-2 py-[6px] text-sm font-normal gap-2 cursor-pointer"
             onSelect={openResetPasswordDialog}
@@ -265,11 +246,9 @@ export function DataTableRowActions({ user }: DataTableRowActionsProps) {
         onCopy={handleCopy}
       />
       <DiscardChanges
-        open={!!pendingPanel}
-        onOpenChange={open => {
-          if (!open) setPendingPanel(undefined);
-        }}
-        onClose={() => setPendingPanel(undefined)}
+        open={discardDialogOpen}
+        onOpenChange={setDiscardDialogOpen}
+        onClose={() => setDiscardDialogOpen(false)}
         onConfirm={handleDiscardConfirm}
       />
     </div>

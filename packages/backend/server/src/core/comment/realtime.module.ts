@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
 
-import { DocStorageModule } from '../doc';
 import { PermissionModule } from '../permission';
 import { CommentRealtimeProvider } from './realtime';
 import { CommentService } from './service';
 
 @Module({
-  imports: [PermissionModule, DocStorageModule],
+  imports: [PermissionModule],
   providers: [CommentService, CommentRealtimeProvider],
   exports: [CommentService],
 })

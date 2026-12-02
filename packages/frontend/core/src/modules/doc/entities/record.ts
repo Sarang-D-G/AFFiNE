@@ -83,15 +83,11 @@ export class DocRecord extends Entity<{ id: string }> {
   }
 
   moveToTrash() {
-    return this.docsStore.applyDocLifecycle(this.id, 'trash');
+    return this.setMeta({ trash: true, trashDate: Date.now() });
   }
 
   restoreFromTrash() {
-    return this.docsStore.applyDocLifecycle(this.id, 'restore');
-  }
-
-  deletePermanently() {
-    return this.docsStore.applyDocLifecycle(this.id, 'delete');
+    return this.setMeta({ trash: false, trashDate: undefined });
   }
 
   title$ = this.meta$.map(meta => meta.title ?? '');

@@ -1,11 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
-import { OneDay } from '../../base';
+import { JobQueue, OneDay, OnJob } from '../../base';
 import { Models } from '../../models';
-import { ChatSessionService } from './session';
 import { CopilotTranscriptionRetryService } from './transcript/retry';
-import { CopilotTranscriptionService } from './transcript/service';
+
+const BACKGROUND_COPILOT_JOB_PRIORITY = 100;
+
+declare global {
+  interface Jobs {
+    'copilot.session.cleanupEmptySessions': {};
+    'copilot.session.generateMissingTitles': {};
+  }
+}
 
 @Injectable()
 export class CopilotCronJobs {
@@ -13,30 +20,39 @@ export class CopilotCronJobs {
 
   constructor(
     private readonly models: Models,
-    private readonly sessions: ChatSessionService,
-    private readonly transcript: CopilotTranscriptionService,
+    private readonly jobs: JobQueue,
     private readonly transcriptRetry: CopilotTranscriptionRetryService
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
   async reconcileTranscriptDispatches() {
-    const dispatches = await this.transcriptRetry.collectPendingDispatches();
-    const results = await Promise.allSettled(
-      dispatches.map(dispatch => this.transcript.transcriptTask(dispatch))
-    );
-    const failed = results.filter(result => result.status === 'rejected');
-    if (failed.length) {
-      this.logger.warn(
-        `Transcript dispatch failures: ${failed.length}/${dispatches.length}`
-      );
-    }
+    await this.transcriptRetry.reconcileDispatches();
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async dailyCleanupJob() {
-    await this.cleanupEmptySessions();
+    await this.jobs.add(
+      'copilot.session.cleanupEmptySessions',
+      {},
+      { jobId: 'daily-copilot-cleanup-empty-sessions' }
+    );
+
+    await this.jobs.add(
+      'copilot.session.generateMissingTitles',
+      {},
+      { jobId: 'daily-copilot-generate-missing-titles' }
+    );
   }
 
+  async triggerGenerateMissingTitles() {
+    await this.jobs.add(
+      'copilot.session.generateMissingTitles',
+      {},
+      { jobId: 'trigger-copilot-generate-missing-titles' }
+    );
+  }
+
+  @OnJob('copilot.session.cleanupEmptySessions')
   async cleanupEmptySessions() {
     const { removed, cleaned } =
       await this.models.copilotSession.cleanupEmptySessions(
@@ -48,21 +64,19 @@ export class CopilotCronJobs {
     );
   }
 
-  @Cron('*/10 * * * *')
+  @OnJob('copilot.session.generateMissingTitles')
   async generateMissingTitles() {
     const sessions = await this.models.copilotSession.toBeGenerateTitle();
-    const results = await Promise.allSettled(
-      sessions.map(session =>
-        this.sessions.generateSessionTitle({
-          sessionId: session.id,
-          userId: session.userId,
-          workspaceId: session.workspaceId,
-        })
-      )
-    );
-    const failed = results.filter(result => result.status === 'rejected');
+
+    for (const session of sessions) {
+      await this.jobs.add(
+        'copilot.session.generateTitle',
+        { sessionId: session.id },
+        { priority: BACKGROUND_COPILOT_JOB_PRIORITY }
+      );
+    }
     this.logger.log(
-      `Generated titles for ${sessions.length - failed.length}/${sessions.length} sessions`
+      `Scheduled title generation for ${sessions.length} sessions`
     );
   }
 }

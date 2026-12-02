@@ -2,15 +2,10 @@ import '../../plugins/copilot/runtime/capability-runtime';
 
 import ava from 'ava';
 
-import {
-  CopilotMessageNotFound,
-  CopilotSessionNotFound,
-  type Mutex,
-} from '../../base';
+import { CopilotMessageNotFound, type Mutex } from '../../base';
 import type { CompatSubmissionStore } from '../../plugins/copilot/compat/submission-store';
 import type { ConversationPolicy } from '../../plugins/copilot/conversation/policy';
 import type { Turn } from '../../plugins/copilot/core';
-import type { AdmittedAttachmentSource } from '../../plugins/copilot/runtime/hosts/attachment-admission';
 import { ConversationHost } from '../../plugins/copilot/runtime/hosts/conversation-host';
 import {
   ChatSession,
@@ -20,34 +15,20 @@ import {
 const test = ava;
 
 function fixture(
-  options: {
-    failFirstAcceptedWrite?: boolean;
-    failFirstAppend?: boolean;
-    mode?: 'canonical' | 'personal';
-    admittedAttachments?: AdmittedAttachmentSource[];
-    revokeDuringAdmission?: boolean;
-    promptAction?: string;
-  } = {}
+  options: { failFirstAcceptedWrite?: boolean; failFirstAppend?: boolean } = {}
 ) {
   const sessionId = 'session-1';
   const token = 'submission-1';
   const durable = new Map<string, Turn>();
-  const accepted = new Map<
-    string,
-    { userId: string; sessionId: string; turnId: string }
-  >();
+  const accepted = new Map<string, { sessionId: string; turnId: string }>();
   const submissions = new Map([
     [
       token,
       {
         id: token,
-        userId: 'user-1',
-        workspaceId: 'workspace-1',
         sessionId,
         content: 'hello',
-        attachments: options.admittedAttachments?.length
-          ? ['data:text/plain;base64,aGVsbG8=']
-          : [],
+        attachments: [],
         params: {
           tone: 'brief',
           scopeSelectors: [{ kind: 'document', id: 'doc-2' }],
@@ -58,10 +39,7 @@ function fixture(
   ]);
   let appendCount = 0;
   let quota = true;
-  let accessAllowed = true;
   let acceptedWriteCount = 0;
-  let artifactWrites = 0;
-  const titleCalls: unknown[] = [];
   const chatSession = new ChatSession(
     {
       sessionId,
@@ -71,7 +49,6 @@ function fixture(
       focus: { selectors: [] },
       prompt: {
         name: 'Chat With AFFiNE AI',
-        action: options.promptAction,
         config: {},
         paramKeys: [],
         params: {},
@@ -81,20 +58,9 @@ function fixture(
     () => []
   );
   const sessions = {
-    getOwnedScope: async (id: string, userId: string) =>
-      id === sessionId && userId === 'user-1'
-        ? { workspaceId: 'workspace-1', docId: 'doc-1' }
-        : undefined,
-    getInScope: async (input: { sessionId: string; userId: string }) =>
-      input.sessionId === sessionId && input.userId === 'user-1'
-        ? chatSession
-        : undefined,
-    findTurnByCompatSubmissionId: async (
-      _sessionId: string,
-      _userId: string,
-      _workspaceId: string,
-      id: string
-    ) => durable.get(id),
+    get: async (id: string) => (id === sessionId ? chatSession : undefined),
+    findTurnByCompatSubmissionId: async (_sessionId: string, id: string) =>
+      durable.get(id),
     appendTurn: async (input: { compatSubmissionId: string; turn: Turn }) => {
       appendCount += 1;
       if (options.failFirstAppend && appendCount === 1) {
@@ -104,38 +70,27 @@ function fixture(
       durable.set(input.compatSubmissionId, stored);
       return stored;
     },
-    getMessage: async (
-      _sessionId: string,
-      _userId: string,
-      _workspaceId: string,
-      turnId: string
-    ) => [...durable.values()].find(turn => turn.id === turnId),
+    getMessage: async (_sessionId: string, turnId: string) =>
+      [...durable.values()].find(turn => turn.id === turnId),
     revertLatestMessage: async () => {},
-    generateSessionTitle: async (input: unknown) => {
-      titleCalls.push(input);
-    },
   } as unknown as ChatSessionService;
   const submissionStore = {
-    get: async (id: string, userId: string) => {
-      const value = submissions.get(id);
-      return value?.userId === userId ? value : undefined;
-    },
-    getAccepted: async (id: string, userId: string) => {
+    get: async (id: string) => submissions.get(id),
+    getAccepted: async (id: string) => {
       const value = accepted.get(id);
-      return value?.userId === userId
+      return value
         ? { ...value, acceptedAt: new Date('2026-01-01T00:00:00.000Z') }
         : undefined;
     },
     markAccepted: async (
       id: string,
-      userId: string,
       value: { sessionId: string; turnId: string }
     ) => {
       acceptedWriteCount += 1;
       if (options.failFirstAcceptedWrite && acceptedWriteCount === 1) {
         throw new Error('accepted cache write failed');
       }
-      accepted.set(id, { ...value, userId });
+      accepted.set(id, value);
       submissions.delete(id);
     },
   } as unknown as CompatSubmissionStore;
@@ -144,15 +99,10 @@ function fixture(
   } as unknown as Mutex;
   const policy = {
     hasQuota: async () => quota,
-    shouldScheduleTitle: (prompt: { action?: string }) => !prompt.action,
   } as unknown as ConversationPolicy;
   const runtime = {
     putWorkspaceArtifact: async () => {
-      artifactWrites++;
-      return {
-        id: 'artifact-1',
-        canonicalMediaType: 'text/plain',
-      };
+      throw new Error('unexpected attachment');
     },
     compileTurnScope: async (input: {
       selectors: unknown[];
@@ -173,10 +123,7 @@ function fixture(
     }),
   };
   const attachmentAdmission = {
-    admitPromptAttachments: async () => {
-      if (options.revokeDuringAdmission) accessAllowed = false;
-      return options.admittedAttachments ?? [];
-    },
+    admitPromptAttachments: async () => [],
   };
 
   return {
@@ -186,28 +133,16 @@ function fixture(
       mutex,
       policy,
       runtime as never,
-      attachmentAdmission as never,
-      {
-        sessionResource: async () => {
-          if (!accessAllowed) throw new Error('permission denied');
-          return options.mode ?? 'canonical';
-        },
-      } as never
+      attachmentAdmission as never
     ),
     sessionId,
     token,
     durable,
     accepted,
     submissions,
-    session: chatSession,
     appendCount: () => appendCount,
-    artifactWrites: () => artifactWrites,
-    titleCalls,
     setQuota: (value: boolean) => {
       quota = value;
-    },
-    revokeAccess: () => {
-      accessAllowed = false;
     },
   };
 }
@@ -280,8 +215,6 @@ test('compat submission cannot be consumed by another session', async t => {
   const other = fixture();
   other.submissions.set(state.token, {
     id: state.token,
-    userId: 'user-1',
-    workspaceId: 'workspace-1',
     sessionId: 'session-other',
     content: 'secret',
     attachments: [],
@@ -295,130 +228,5 @@ test('compat submission cannot be consumed by another session', async t => {
     }),
     { instanceOf: CopilotMessageNotFound }
   );
-  await t.throwsAsync(
-    state.host.prepareTurn('user-2', state.sessionId, {
-      messageId: state.token,
-    }),
-    { instanceOf: CopilotSessionNotFound }
-  );
   t.is(other.appendCount(), 0);
-});
-
-test('direct conversation rejects revoked canonical access before durable append', async t => {
-  const state = fixture();
-  state.revokeAccess();
-
-  await t.throwsAsync(
-    state.host.prepareTurn('user-1', state.sessionId, {
-      messageId: state.token,
-    }),
-    { message: 'permission denied' }
-  );
-  t.is(state.appendCount(), 0);
-  t.true(state.submissions.has(state.token));
-});
-
-test('workspace context fails closed for personal scope and revoked canonical access', async t => {
-  const personal = fixture({ mode: 'personal' });
-  const personalError = await t.throwsAsync(
-    personal.host.prepareTurn('user-1', personal.sessionId, {
-      messageId: personal.token,
-    })
-  );
-
-  const canonical = fixture({
-    admittedAttachments: [
-      {
-        id: 'attachment-1',
-        kind: 'bytes',
-        mimeType: 'text/plain',
-        size: 5,
-        fileName: 'note.txt',
-        hash: 'hash-1',
-        data: 'aGVsbG8=',
-        encoding: 'base64',
-      },
-    ],
-    revokeDuringAdmission: true,
-  });
-  const canonicalError = await t.throwsAsync(
-    canonical.host.prepareTurn('user-1', canonical.sessionId, {
-      messageId: canonical.token,
-    })
-  );
-
-  t.snapshot({
-    personal: {
-      error: personalError?.message,
-      artifactWrites: personal.artifactWrites(),
-      durableAppends: personal.appendCount(),
-    },
-    canonical: {
-      error: canonicalError?.message,
-      artifactWrites: canonical.artifactWrites(),
-      durableAppends: canonical.appendCount(),
-    },
-  });
-});
-
-test('assistant persistence rechecks access and schedules eligible titles', async t => {
-  const state = fixture();
-  state.revokeAccess();
-
-  await t.throwsAsync(
-    state.host.persistAssistantTurn(
-      state.session,
-      {
-        conversationId: state.session.config.sessionId,
-        role: 'assistant',
-        content: 'must not persist',
-        attachments: [],
-        metadata: {},
-        renderTrace: [],
-        toolEvents: [],
-        createdAt: new Date(),
-      },
-      false
-    ),
-    { message: 'permission denied' }
-  );
-  t.is(state.appendCount(), 0);
-
-  const eligible = fixture();
-  const assistantTurn = {
-    conversationId: eligible.sessionId,
-    role: 'assistant' as const,
-    content: 'answer',
-    attachments: [],
-    metadata: {},
-    renderTrace: [],
-    toolEvents: [],
-    createdAt: new Date(),
-  };
-  await eligible.host.persistAssistantTurn(
-    eligible.session,
-    assistantTurn,
-    false
-  );
-  await eligible.host.persistAssistantTurn(
-    eligible.session,
-    { ...assistantTurn, content: 'aborted' },
-    true
-  );
-
-  const action = fixture({ promptAction: 'edit' });
-  await action.host.persistAssistantTurn(
-    action.session,
-    { ...assistantTurn, conversationId: action.sessionId },
-    false
-  );
-
-  t.deepEqual(eligible.titleCalls, [
-    {
-      sessionId: 'session-1',
-      userId: 'user-1',
-      workspaceId: 'workspace-1',
-    },
-  ]);
-  t.deepEqual(action.titleCalls, []);
 });

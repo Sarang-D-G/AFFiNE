@@ -1,9 +1,8 @@
 import { SettingHeader } from '@affine/component/setting-components';
 import { useWorkspaceInfo } from '@affine/core/components/hooks/use-workspace-info';
-import { ServerService } from '@affine/core/modules/cloud';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
-import { useLiveData, useService } from '@toeverything/infra';
+import { useService } from '@toeverything/infra';
 import {
   type ReactNode,
   useCallback,
@@ -31,20 +30,13 @@ export const IntegrationSetting = ({
   const t = useI18n();
   const [opened, setOpened] = useState<string | null>(null);
   const workspaceService = useService(WorkspaceService);
-  const serverService = useService(ServerService);
-  const serverFeatures = useLiveData(serverService.server.features$);
   const info = useWorkspaceInfo(workspaceService.workspace);
   const isCloudWorkspace = workspaceService.workspace.flavour !== 'local';
   const showByok = isCloudWorkspace && !!(info?.isOwner || info?.isAdmin);
 
   const integrationList = useMemo(
-    () =>
-      getAllowedIntegrationList(
-        isCloudWorkspace,
-        showByok,
-        !!serverFeatures?.copilot
-      ),
-    [isCloudWorkspace, showByok, serverFeatures?.copilot]
+    () => getAllowedIntegrationList(isCloudWorkspace, showByok),
+    [isCloudWorkspace, showByok]
   );
 
   useEffect(() => {

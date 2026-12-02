@@ -5,6 +5,7 @@ import type { TestFn } from 'ava';
 import ava from 'ava';
 import supertest from 'supertest';
 
+import { AuthService, AuthSessionService } from '../../core/auth';
 import {
   changeEmail,
   changePassword,
@@ -16,20 +17,9 @@ import {
   TestingApp,
 } from '../utils';
 
-const test = ava.serial as TestFn<{
+const test = ava as TestFn<{
   app: TestingApp;
 }>;
-
-async function lastAuthMail(app: TestingApp, name: string) {
-  const delivery = await app.get(PrismaClient).mailDelivery.findFirstOrThrow({
-    where: { mailName: name },
-    orderBy: { createdAt: 'desc' },
-  });
-  return delivery.payload as {
-    to: string;
-    props: Record<string, string>;
-  };
-}
 
 test.beforeEach(async t => {
   const app = await createTestingApp();
@@ -52,7 +42,7 @@ test('change email', async t => {
 
   await sendChangeEmail(app, '/email-change');
 
-  const changeMail = await lastAuthMail(app, 'ChangeEmail');
+  const changeMail = app.mails.last('ChangeEmail');
 
   t.is(changeMail.to, u1Email);
 
@@ -73,7 +63,7 @@ test('change email', async t => {
     '/email-change-verify'
   );
 
-  const verifyMail = await lastAuthMail(app, 'VerifyChangeEmail');
+  const verifyMail = app.mails.last('VerifyChangeEmail');
 
   t.is(verifyMail.to, u2Email);
 
@@ -89,7 +79,7 @@ test('change email', async t => {
 
   await changeEmail(app, verifyEmailToken as string, u2Email);
 
-  const changedMail = await lastAuthMail(app, 'EmailChanged');
+  const changedMail = app.mails.last('EmailChanged');
 
   t.is(changedMail.to, u2Email);
   t.is(changedMail.props.to, u2Email);
@@ -120,13 +110,15 @@ test('set and change password', async t => {
   const u1Email = 'u1@affine.pro';
 
   const u1 = await app.signupV1(u1Email);
-  const authSession = await app.createNativeAuthSession(u1.id, {
+  const parent = await app.get(AuthService).createUserSession(u1.id);
+  const authSession = await app.get(AuthSessionService).create({
+    userSessionId: parent.id,
     installationId: 'password-change-device',
     platform: 'ios',
   });
   await sendSetPasswordEmail(app, u1Email, '/password-change');
 
-  const setPasswordMail = await lastAuthMail(app, 'SetPassword');
+  const setPasswordMail = app.mails.last('SetPassword');
   const link = new URL(setPasswordMail.props.url);
   const setPasswordToken = link.searchParams.get('token');
 

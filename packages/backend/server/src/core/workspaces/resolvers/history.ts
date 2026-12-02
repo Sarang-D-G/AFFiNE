@@ -11,11 +11,10 @@ import {
 } from '@nestjs/graphql';
 import type { SnapshotHistory } from '@prisma/client';
 
-import { canonicalizeDocumentIdentity } from '../../../native';
 import { CurrentUser } from '../../auth';
-import { BackendRuntimeProvider } from '../../backend-runtime';
-import { DocReader, PgWorkspaceDocStorageAdapter } from '../../doc';
+import { PgWorkspaceDocStorageAdapter } from '../../doc';
 import { PermissionAccess } from '../../permission';
+import { DocID } from '../../utils/doc';
 import { WorkspaceType } from '../types';
 import { EditorType } from './doc';
 
@@ -38,9 +37,7 @@ class DocHistoryType implements Partial<SnapshotHistory> {
 export class DocHistoryResolver {
   constructor(
     private readonly workspace: PgWorkspaceDocStorageAdapter,
-    private readonly ac: PermissionAccess,
-    private readonly runtime: BackendRuntimeProvider,
-    private readonly docReader: DocReader
+    private readonly ac: PermissionAccess
   ) {}
 
   @ResolveField(() => [DocHistoryType])
@@ -53,24 +50,20 @@ export class DocHistoryResolver {
     @Args({ name: 'take', type: () => Int, nullable: true })
     take?: number
   ): Promise<DocHistoryType[]> {
-    const identity = canonicalizeDocumentIdentity(guid, workspace.id);
-    const docId = canonicalizeDocumentIdentity(
-      await this.docReader.resolveStorageDocId(workspace.id, identity.docId),
-      workspace.id
-    );
+    const docId = new DocID(guid, workspace.id);
 
-    await this.ac.user(user.id).doc(docId).assert('Doc.History.Read');
+    await this.ac.user(user.id).doc(docId).assert('Doc.Read');
 
     const histories = await this.workspace.listDocHistories(
       workspace.id,
-      docId.docId,
+      docId.guid,
       { before: timestamp.getTime(), limit: take }
     );
 
     return histories.map(history => {
       return {
         workspaceId: workspace.id,
-        id: docId.docId,
+        id: docId.guid,
         timestamp: new Date(history.timestamp),
         editor: history.editor,
       };
@@ -82,22 +75,18 @@ export class DocHistoryResolver {
     @CurrentUser() user: CurrentUser,
     @Args('workspaceId') workspaceId: string,
     @Args('guid') guid: string,
-    @Args({ name: 'timestamp', type: () => GraphQLISODateTime })
-    timestamp: Date
+    @Args({ name: 'timestamp', type: () => GraphQLISODateTime }) timestamp: Date
   ): Promise<Date> {
-    const identity = canonicalizeDocumentIdentity(guid, workspaceId);
-    const docId = canonicalizeDocumentIdentity(
-      await this.docReader.resolveStorageDocId(workspaceId, identity.docId),
-      workspaceId
-    );
+    const docId = new DocID(guid, workspaceId);
 
-    await this.runtime.executeDomainCommandV1({
-      command: 'recover_doc',
-      actorUserId: user.id,
-      workspaceId: docId.workspaceId,
-      docId: docId.docId,
-      timestamp: timestamp.toISOString(),
-    });
+    await this.ac.user(user.id).doc(docId).assert('Doc.Update');
+
+    await this.workspace.rollbackDoc(
+      docId.workspace,
+      docId.guid,
+      timestamp.getTime(),
+      user.id
+    );
 
     return timestamp;
   }

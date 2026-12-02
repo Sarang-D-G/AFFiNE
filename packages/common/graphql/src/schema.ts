@@ -160,70 +160,6 @@ export interface AdminMailDeliverySummary {
   total: Scalars['Int']['output'];
 }
 
-export interface AdminPaymentAttempt {
-  __typename?: 'AdminPaymentAttempt';
-  id: Scalars['String']['output'];
-  productId: Maybe<Scalars['String']['output']>;
-  provider: Scalars['String']['output'];
-  providerNamespace: Scalars['String']['output'];
-  sessionId: Maybe<Scalars['String']['output']>;
-  status: Scalars['String']['output'];
-  transactionId: Maybe<Scalars['String']['output']>;
-}
-
-export interface AdminPaymentCase {
-  __typename?: 'AdminPaymentCase';
-  attempts: Array<AdminPaymentAttempt>;
-  boundProviderNamespace: Maybe<Scalars['String']['output']>;
-  boundSourceIdentity: Maybe<Scalars['String']['output']>;
-  conflicted: Scalars['Boolean']['output'];
-  planFamily: AdminPaymentPlanFamily;
-  sources: Array<AdminPaymentSource>;
-  userId: Scalars['String']['output'];
-}
-
-export interface AdminPaymentLookupInput {
-  planFamily?: InputMaybe<AdminPaymentPlanFamily>;
-  providerIdentity?: InputMaybe<Scalars['String']['input']>;
-  userId?: InputMaybe<Scalars['String']['input']>;
-}
-
-export enum AdminPaymentPlanFamily {
-  AI = 'AI',
-  Pro = 'Pro',
-}
-
-export interface AdminPaymentResolution {
-  __typename?: 'AdminPaymentResolution';
-  attemptId: Maybe<Scalars['String']['output']>;
-  attemptStatus: Maybe<Scalars['String']['output']>;
-  boundProviderNamespace: Maybe<Scalars['String']['output']>;
-  boundSourceIdentity: Maybe<Scalars['String']['output']>;
-  conflicted: Scalars['Boolean']['output'];
-  planFamily: AdminPaymentPlanFamily;
-  reason: Maybe<Scalars['String']['output']>;
-  requestId: Scalars['String']['output'];
-  status: AdminPaymentResolutionStatus;
-  userId: Scalars['String']['output'];
-}
-
-export enum AdminPaymentResolutionStatus {
-  Pending = 'Pending',
-  Resolved = 'Resolved',
-}
-
-export interface AdminPaymentSource {
-  __typename?: 'AdminPaymentSource';
-  externalCustomerId: Maybe<Scalars['String']['output']>;
-  externalRef: Maybe<Scalars['String']['output']>;
-  externalSubscriptionId: Maybe<Scalars['String']['output']>;
-  id: Scalars['String']['output'];
-  provider: Scalars['String']['output'];
-  providerNamespace: Maybe<Scalars['String']['output']>;
-  sourceIdentity: Maybe<Scalars['String']['output']>;
-  status: Scalars['String']['output'];
-}
-
 export interface AdminSharedLinkTopItem {
   __typename?: 'AdminSharedLinkTopItem';
   docId: Scalars['String']['output'];
@@ -323,7 +259,6 @@ export interface AggregateBucketHitsObjectType {
 
 export interface AggregateBucketObjectType {
   __typename?: 'AggregateBucketObjectType';
-  /** Number of returned sample hits in this bucket */
   count: Scalars['Int']['output'];
   /** The hits object */
   hits: AggregateBucketHitsObjectType;
@@ -378,31 +313,7 @@ export interface AppConfigValidateResult {
   key: Scalars['String']['output'];
   module: Scalars['String']['output'];
   valid: Scalars['Boolean']['output'];
-  value: Maybe<Scalars['JSON']['output']>;
-}
-
-export enum AppStorePurchaseAction {
-  Cancel = 'Cancel',
-  Claim = 'Claim',
-  Prepare = 'Prepare',
-  Restore = 'Restore',
-  Submit = 'Submit',
-}
-
-export interface AppStorePurchaseInput {
-  attemptId?: InputMaybe<Scalars['String']['input']>;
-  expectedUserId: Scalars['String']['input'];
-  intentId?: InputMaybe<Scalars['String']['input']>;
-  productId: Scalars['String']['input'];
-  purchaseAction: AppStorePurchaseAction;
-  transactionId?: InputMaybe<Scalars['String']['input']>;
-}
-
-export interface AppStorePurchaseResult {
-  __typename?: 'AppStorePurchaseResult';
-  attemptId: Maybe<Scalars['String']['output']>;
-  provider: Maybe<Scalars['String']['output']>;
-  status: Scalars['String']['output'];
+  value: Scalars['JSON']['output'];
 }
 
 export interface AudioSliceManifestItemInput {
@@ -1063,16 +974,14 @@ export interface DocPageAnalyticsSummary {
 
 export interface DocPermissions {
   __typename?: 'DocPermissions';
-  Doc_Analytics_Read: Scalars['Boolean']['output'];
-  Doc_Analytics_Viewers_Read: Scalars['Boolean']['output'];
   Doc_Comments_Create: Scalars['Boolean']['output'];
-  Doc_Comments_Moderate: Scalars['Boolean']['output'];
+  Doc_Comments_Delete: Scalars['Boolean']['output'];
   Doc_Comments_Read: Scalars['Boolean']['output'];
+  Doc_Comments_Resolve: Scalars['Boolean']['output'];
+  Doc_Comments_Update: Scalars['Boolean']['output'];
   Doc_Copy: Scalars['Boolean']['output'];
   Doc_Delete: Scalars['Boolean']['output'];
   Doc_Duplicate: Scalars['Boolean']['output'];
-  Doc_History_Read: Scalars['Boolean']['output'];
-  Doc_Preview: Scalars['Boolean']['output'];
   Doc_Properties_Read: Scalars['Boolean']['output'];
   Doc_Properties_Update: Scalars['Boolean']['output'];
   Doc_Publish: Scalars['Boolean']['output'];
@@ -1080,7 +989,6 @@ export interface DocPermissions {
   Doc_Restore: Scalars['Boolean']['output'];
   Doc_TransferOwner: Scalars['Boolean']['output'];
   Doc_Trash: Scalars['Boolean']['output'];
-  Doc_Unpublish: Scalars['Boolean']['output'];
   Doc_Update: Scalars['Boolean']['output'];
   Doc_Users_Manage: Scalars['Boolean']['output'];
   Doc_Users_Read: Scalars['Boolean']['output'];
@@ -1200,8 +1108,6 @@ export type ErrorDataUnion =
   | ResponseTooLargeErrorDataType
   | RuntimeConfigNotFoundDataType
   | SameSubscriptionRecurringDataType
-  | SearchIndexFailedDataType
-  | SearchIndexNotReadyDataType
   | SpaceAccessDeniedDataType
   | SpaceNotFoundDataType
   | SpaceOwnerNotFoundDataType
@@ -1210,7 +1116,6 @@ export type ErrorDataUnion =
   | SubscriptionAlreadyExistsDataType
   | SubscriptionNotExistsDataType
   | SubscriptionPlanNotFoundDataType
-  | SyncPermissionGenerationChangedDataType
   | UnknownOauthProviderDataType
   | UnsupportedClientVersionDataType
   | UnsupportedServerVersionDataType
@@ -1278,9 +1183,6 @@ export enum ErrorNames {
   DOC_IS_NOT_PUBLIC = 'DOC_IS_NOT_PUBLIC',
   DOC_NOT_FOUND = 'DOC_NOT_FOUND',
   DOC_UPDATE_BLOCKED = 'DOC_UPDATE_BLOCKED',
-  DOC_UPDATE_INVALID = 'DOC_UPDATE_INVALID',
-  DOC_UPDATE_TOO_LARGE = 'DOC_UPDATE_TOO_LARGE',
-  DOC_VALIDATION_UNAVAILABLE = 'DOC_VALIDATION_UNAVAILABLE',
   EMAIL_ALREADY_USED = 'EMAIL_ALREADY_USED',
   EMAIL_SERVICE_NOT_CONFIGURED = 'EMAIL_SERVICE_NOT_CONFIGURED',
   EMAIL_TOKEN_NOT_FOUND = 'EMAIL_TOKEN_NOT_FOUND',
@@ -1316,7 +1218,6 @@ export enum ErrorNames {
   INVALID_RUNTIME_CONFIG_TYPE = 'INVALID_RUNTIME_CONFIG_TYPE',
   INVALID_SEARCH_PROVIDER_REQUEST = 'INVALID_SEARCH_PROVIDER_REQUEST',
   INVALID_SUBSCRIPTION_PARAMETERS = 'INVALID_SUBSCRIPTION_PARAMETERS',
-  INVITATION_ACCOUNT_MISMATCH = 'INVITATION_ACCOUNT_MISMATCH',
   LICENSE_EXPIRED = 'LICENSE_EXPIRED',
   LICENSE_NOT_FOUND = 'LICENSE_NOT_FOUND',
   LICENSE_REVEALED = 'LICENSE_REVEALED',
@@ -1339,8 +1240,6 @@ export enum ErrorNames {
   OAUTH_STATE_EXPIRED = 'OAUTH_STATE_EXPIRED',
   OWNER_CAN_NOT_LEAVE_WORKSPACE = 'OWNER_CAN_NOT_LEAVE_WORKSPACE',
   PASSWORD_REQUIRED = 'PASSWORD_REQUIRED',
-  PURCHASE_IN_PROGRESS = 'PURCHASE_IN_PROGRESS',
-  PURCHASE_NEEDS_VERIFICATION = 'PURCHASE_NEEDS_VERIFICATION',
   QUERY_TOO_LONG = 'QUERY_TOO_LONG',
   REFRESH_TOKEN_INVALID = 'REFRESH_TOKEN_INVALID',
   REFRESH_TOKEN_REUSED = 'REFRESH_TOKEN_REUSED',
@@ -1349,11 +1248,7 @@ export enum ErrorNames {
   RUNTIME_CONFIG_NOT_FOUND = 'RUNTIME_CONFIG_NOT_FOUND',
   SAME_EMAIL_PROVIDED = 'SAME_EMAIL_PROVIDED',
   SAME_SUBSCRIPTION_RECURRING = 'SAME_SUBSCRIPTION_RECURRING',
-  SEARCH_INDEX_FAILED = 'SEARCH_INDEX_FAILED',
-  SEARCH_INDEX_NOT_READY = 'SEARCH_INDEX_NOT_READY',
-  SEARCH_PERMISSION_SYNCING = 'SEARCH_PERMISSION_SYNCING',
   SEARCH_PROVIDER_NOT_FOUND = 'SEARCH_PROVIDER_NOT_FOUND',
-  SEARCH_PROVIDER_UNAVAILABLE = 'SEARCH_PROVIDER_UNAVAILABLE',
   SIGN_UP_FORBIDDEN = 'SIGN_UP_FORBIDDEN',
   SPACE_ACCESS_DENIED = 'SPACE_ACCESS_DENIED',
   SPACE_NOT_FOUND = 'SPACE_NOT_FOUND',
@@ -1367,7 +1262,6 @@ export enum ErrorNames {
   SUBSCRIPTION_HAS_NOT_BEEN_CANCELED = 'SUBSCRIPTION_HAS_NOT_BEEN_CANCELED',
   SUBSCRIPTION_NOT_EXISTS = 'SUBSCRIPTION_NOT_EXISTS',
   SUBSCRIPTION_PLAN_NOT_FOUND = 'SUBSCRIPTION_PLAN_NOT_FOUND',
-  SYNC_PERMISSION_GENERATION_CHANGED = 'SYNC_PERMISSION_GENERATION_CHANGED',
   TOO_MANY_REQUEST = 'TOO_MANY_REQUEST',
   UNKNOWN_OAUTH_PROVIDER = 'UNKNOWN_OAUTH_PROVIDER',
   UNSPLASH_IS_NOT_CONFIGURED = 'UNSPLASH_IS_NOT_CONFIGURED',
@@ -1382,7 +1276,6 @@ export enum ErrorNames {
   WORKSPACE_ID_REQUIRED_TO_UPDATE_TEAM_SUBSCRIPTION = 'WORKSPACE_ID_REQUIRED_TO_UPDATE_TEAM_SUBSCRIPTION',
   WORKSPACE_LICENSE_ALREADY_EXISTS = 'WORKSPACE_LICENSE_ALREADY_EXISTS',
   WORKSPACE_PERMISSION_NOT_FOUND = 'WORKSPACE_PERMISSION_NOT_FOUND',
-  WORKSPACE_SYNC_UNAVAILABLE = 'WORKSPACE_SYNC_UNAVAILABLE',
   WRONG_SIGN_IN_CREDENTIALS = 'WRONG_SIGN_IN_CREDENTIALS',
   WRONG_SIGN_IN_METHOD = 'WRONG_SIGN_IN_METHOD',
 }
@@ -1847,7 +1740,6 @@ export interface Mutation {
   addWorkspaceArtifact: CopilotWorkspaceArtifact;
   /** Update workspace flags for admin */
   adminUpdateWorkspace: Maybe<AdminWorkspace>;
-  appStorePurchase: AppStorePurchaseResult;
   approveMember: Scalars['Boolean']['output'];
   /** Ban an user */
   banUser: UserType;
@@ -1898,7 +1790,6 @@ export interface Mutation {
   deleteWorkspaceByokProfile: Scalars['Boolean']['output'];
   /** Reenable an banned user */
   enableUser: UserType;
-  expireCheckout: Scalars['Boolean']['output'];
   /** Create a chat session */
   forkCopilotSession: Scalars['String']['output'];
   generateLicenseKey: Scalars['String']['output'];
@@ -1922,7 +1813,6 @@ export interface Mutation {
   readAllNotifications: Scalars['Boolean']['output'];
   /** mark notification as read */
   readNotification: Scalars['Boolean']['output'];
-  reconcileAdminPayment: AdminPaymentResolution;
   recoverDoc: Scalars['DateTime']['output'];
   /** Refresh current user subscriptions and return latest. */
   refreshUserSubscriptions: Array<SubscriptionType>;
@@ -2013,10 +1903,6 @@ export interface MutationAddWorkspaceArtifactArgs {
 
 export interface MutationAdminUpdateWorkspaceArgs {
   input: AdminUpdateWorkspaceInput;
-}
-
-export interface MutationAppStorePurchaseArgs {
-  input: AppStorePurchaseInput;
 }
 
 export interface MutationApproveMemberArgs {
@@ -2161,11 +2047,6 @@ export interface MutationEnableUserArgs {
   id: Scalars['String']['input'];
 }
 
-export interface MutationExpireCheckoutArgs {
-  attemptId: Scalars['String']['input'];
-  plan: SubscriptionPlan;
-}
-
 export interface MutationForkCopilotSessionArgs {
   options: ForkChatSessionInput;
 }
@@ -2243,10 +2124,6 @@ export interface MutationPublishDocArgs {
 
 export interface MutationReadNotificationArgs {
   id: Scalars['String']['input'];
-}
-
-export interface MutationReconcileAdminPaymentArgs {
-  input: ReconcileAdminPaymentInput;
 }
 
 export interface MutationRecoverDocArgs {
@@ -2693,19 +2570,15 @@ export interface Query {
   adminDashboard: AdminDashboard;
   /** Aggregate mail delivery timeline facts for admin panel */
   adminMailDeliveries: AdminMailDeliveryAnalytics;
-  adminPaymentReconciliation: Array<AdminPaymentCase>;
   /** Get workspace detail for admin */
   adminWorkspace: Maybe<AdminWorkspace>;
   /** List workspaces for admin */
   adminWorkspaces: Array<AdminWorkspace>;
   /** Workspaces count for admin */
   adminWorkspacesCount: Scalars['Int']['output'];
-  /** get visible app configuration values */
+  /** get the whole app configuration */
   appConfig: Scalars['JSONObject']['output'];
-  /** get app configuration value sources and secret status */
-  appConfigMetadata: Scalars['JSONObject']['output'];
   authSigningKeys: Array<AuthSigningKeyType>;
-  checkoutAttempt: Maybe<Scalars['String']['output']>;
   /** Get current user */
   currentUser: Maybe<UserType>;
   error: ErrorDataUnion;
@@ -2754,10 +2627,6 @@ export interface QueryAdminMailDeliveriesArgs {
   input?: InputMaybe<AdminMailDeliveriesInput>;
 }
 
-export interface QueryAdminPaymentReconciliationArgs {
-  input: AdminPaymentLookupInput;
-}
-
 export interface QueryAdminWorkspaceArgs {
   id: Scalars['String']['input'];
 }
@@ -2768,10 +2637,6 @@ export interface QueryAdminWorkspacesArgs {
 
 export interface QueryAdminWorkspacesCountArgs {
   filter: ListWorkspaceInput;
-}
-
-export interface QueryCheckoutAttemptArgs {
-  plan: SubscriptionPlan;
 }
 
 export interface QueryErrorArgs {
@@ -2846,15 +2711,6 @@ export interface QueryChatSessionsInput {
 export interface QueryTooLongDataType {
   __typename?: 'QueryTooLongDataType';
   max: Scalars['Int']['output'];
-}
-
-export interface ReconcileAdminPaymentInput {
-  attemptId?: InputMaybe<Scalars['String']['input']>;
-  evidence: Scalars['String']['input'];
-  planFamily: AdminPaymentPlanFamily;
-  requestId: Scalars['String']['input'];
-  transactionId?: InputMaybe<Scalars['String']['input']>;
-  userId: Scalars['String']['input'];
 }
 
 export interface ReleaseVersionType {
@@ -2973,16 +2829,6 @@ export interface SearchHighlight {
   field: Scalars['String']['input'];
 }
 
-export interface SearchIndexFailedDataType {
-  __typename?: 'SearchIndexFailedDataType';
-  diagnosticId: Scalars['String']['output'];
-}
-
-export interface SearchIndexNotReadyDataType {
-  __typename?: 'SearchIndexNotReadyDataType';
-  spaceId: Scalars['String']['output'];
-}
-
 export interface SearchInput {
   options: SearchOptions;
   query: SearchQuery;
@@ -3043,11 +2889,8 @@ export interface SearchResultObjectType {
 
 export interface SearchResultPagination {
   __typename?: 'SearchResultPagination';
-  /** Number of results returned in this response, not a global total */
   count: Scalars['Int']['output'];
-  /** Whether the provider has more candidates; remaining visible results are not guaranteed */
   hasMore: Scalars['Boolean']['output'];
-  /** Opaque provider candidate cursor; it does not guarantee complete visible-result pagination */
   nextCursor: Maybe<Scalars['String']['output']>;
 }
 
@@ -3144,27 +2987,6 @@ export interface SubscriptionAlreadyExistsDataType {
   plan: Scalars['String']['output'];
 }
 
-export interface SubscriptionBillingGroup {
-  __typename?: 'SubscriptionBillingGroup';
-  plan: SubscriptionPlan;
-  sources: Array<SubscriptionBillingSource>;
-}
-
-export interface SubscriptionBillingInfo {
-  __typename?: 'SubscriptionBillingInfo';
-  conflicts: Array<SubscriptionBillingGroup>;
-  manageable: Array<SubscriptionBillingGroup>;
-  subscriptions: Array<SubscriptionType>;
-}
-
-export interface SubscriptionBillingSource {
-  __typename?: 'SubscriptionBillingSource';
-  iapStore: Maybe<Scalars['String']['output']>;
-  id: Scalars['String']['output'];
-  provider: Scalars['String']['output'];
-  recurring: Maybe<SubscriptionRecurring>;
-}
-
 export interface SubscriptionNotExistsDataType {
   __typename?: 'SubscriptionNotExistsDataType';
   plan: Scalars['String']['output'];
@@ -3241,11 +3063,6 @@ export interface SubscriptionType {
 
 export enum SubscriptionVariant {
   Onetime = 'Onetime',
-}
-
-export interface SyncPermissionGenerationChangedDataType {
-  __typename?: 'SyncPermissionGenerationChangedDataType';
-  spaceId: Scalars['String']['output'];
 }
 
 export enum TimeBucket {
@@ -3347,10 +3164,9 @@ export interface UnsupportedSubscriptionPlanDataType {
 }
 
 export interface UpdateAppConfigInput {
-  clear?: InputMaybe<Scalars['Boolean']['input']>;
   key: Scalars['String']['input'];
   module: Scalars['String']['input'];
-  value?: InputMaybe<Scalars['JSON']['input']>;
+  value: Scalars['JSON']['input'];
 }
 
 export interface UpdateChatSessionInput {
@@ -3491,7 +3307,6 @@ export interface UserType {
   quotaUsage: UserQuotaUsageType;
   /** Get user settings */
   settings: UserSettingsType;
-  subscriptionBilling: SubscriptionBillingInfo;
   subscriptions: Array<SubscriptionType>;
   /** @deprecated use auth session exchange instead */
   token: TokenType;
@@ -3746,14 +3561,14 @@ export interface WorkspacePermissionNotFoundDataType {
 export interface WorkspacePermissions {
   __typename?: 'WorkspacePermissions';
   Workspace_Administrators_Manage: Scalars['Boolean']['output'];
-  Workspace_Blobs_Manage: Scalars['Boolean']['output'];
-  Workspace_Blobs_Upload: Scalars['Boolean']['output'];
+  Workspace_Blobs_List: Scalars['Boolean']['output'];
+  Workspace_Blobs_Read: Scalars['Boolean']['output'];
+  Workspace_Blobs_Write: Scalars['Boolean']['output'];
   Workspace_Copilot: Scalars['Boolean']['output'];
   Workspace_CreateDoc: Scalars['Boolean']['output'];
   Workspace_Delete: Scalars['Boolean']['output'];
   Workspace_Organize_Read: Scalars['Boolean']['output'];
   Workspace_Payment_Manage: Scalars['Boolean']['output'];
-  Workspace_Preview: Scalars['Boolean']['output'];
   Workspace_Properties_Create: Scalars['Boolean']['output'];
   Workspace_Properties_Delete: Scalars['Boolean']['output'];
   Workspace_Properties_Read: Scalars['Boolean']['output'];
@@ -3806,6 +3621,8 @@ export interface WorkspaceType {
   blobUploadPartUrl: BlobUploadPart;
   /** List blobs of workspace */
   blobs: Array<ListedBlob>;
+  /** Blobs size of workspace */
+  blobsSize: Scalars['Int']['output'];
   byokSettings: WorkspaceByokSettingsType;
   byokUsage: Array<WorkspaceByokUsagePointType>;
   calendars: Array<WorkspaceCalendarObjectType>;
@@ -3879,11 +3696,6 @@ export interface WorkspaceTypeBlobUploadPartUrlArgs {
   key: Scalars['String']['input'];
   partNumber: Scalars['Int']['input'];
   uploadId: Scalars['String']['input'];
-}
-
-export interface WorkspaceTypeBlobsArgs {
-  after?: InputMaybe<Scalars['String']['input']>;
-  first?: Scalars['Int']['input'];
 }
 
 export interface WorkspaceTypeByokUsageArgs {
@@ -4154,43 +3966,6 @@ export type AdminMailDeliveriesQuery = {
   };
 };
 
-export type AdminPaymentReconciliationQueryVariables = Exact<{
-  input: AdminPaymentLookupInput;
-}>;
-
-export type AdminPaymentReconciliationQuery = {
-  __typename?: 'Query';
-  adminPaymentReconciliation: Array<{
-    __typename?: 'AdminPaymentCase';
-    userId: string;
-    planFamily: AdminPaymentPlanFamily;
-    conflicted: boolean;
-    boundProviderNamespace: string | null;
-    boundSourceIdentity: string | null;
-    sources: Array<{
-      __typename?: 'AdminPaymentSource';
-      id: string;
-      provider: string;
-      providerNamespace: string | null;
-      sourceIdentity: string | null;
-      externalCustomerId: string | null;
-      externalSubscriptionId: string | null;
-      externalRef: string | null;
-      status: string;
-    }>;
-    attempts: Array<{
-      __typename?: 'AdminPaymentAttempt';
-      id: string;
-      provider: string;
-      providerNamespace: string;
-      status: string;
-      productId: string | null;
-      transactionId: string | null;
-      sessionId: string | null;
-    }>;
-  }>;
-};
-
 export type AdminServerConfigQueryVariables = Exact<{ [key: string]: never }>;
 
 export type AdminServerConfigQuery = {
@@ -4376,11 +4151,7 @@ export type CreateChangePasswordUrlMutation = {
 
 export type AppConfigQueryVariables = Exact<{ [key: string]: never }>;
 
-export type AppConfigQuery = {
-  __typename?: 'Query';
-  appConfig: any;
-  appConfigMetadata: any;
-};
+export type AppConfigQuery = { __typename?: 'Query'; appConfig: any };
 
 export type CreateUserMutationVariables = Exact<{
   input: CreateUserInput;
@@ -4487,27 +4258,6 @@ export type ListUsersQuery = {
   }>;
 };
 
-export type ReconcileAdminPaymentMutationVariables = Exact<{
-  input: ReconcileAdminPaymentInput;
-}>;
-
-export type ReconcileAdminPaymentMutation = {
-  __typename?: 'Mutation';
-  reconcileAdminPayment: {
-    __typename?: 'AdminPaymentResolution';
-    requestId: string;
-    status: AdminPaymentResolutionStatus;
-    reason: string | null;
-    userId: string;
-    planFamily: AdminPaymentPlanFamily;
-    conflicted: boolean;
-    boundProviderNamespace: string | null;
-    boundSourceIdentity: string | null;
-    attemptId: string | null;
-    attemptStatus: string | null;
-  };
-};
-
 export type RotateAuthSigningKeyMutationVariables = Exact<{
   expectedActiveKeyId: Scalars['String']['input'];
 }>;
@@ -4585,24 +4335,10 @@ export type ValidateConfigQuery = {
     __typename?: 'AppConfigValidateResult';
     module: string;
     key: string;
-    value: Record<string, string> | null;
+    value: Record<string, string>;
     valid: boolean;
     error: string | null;
   }>;
-};
-
-export type AppStorePurchaseMutationVariables = Exact<{
-  input: AppStorePurchaseInput;
-}>;
-
-export type AppStorePurchaseMutation = {
-  __typename?: 'Mutation';
-  appStorePurchase: {
-    __typename?: 'AppStorePurchaseResult';
-    status: string;
-    attemptId: string | null;
-    provider: string | null;
-  };
 };
 
 export type DeleteBlobMutationVariables = Exact<{
@@ -4618,8 +4354,6 @@ export type DeleteBlobMutation = {
 
 export type ListBlobsQueryVariables = Exact<{
   workspaceId: Scalars['String']['input'];
-  first: Scalars['Int']['input'];
-  after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 export type ListBlobsQuery = {
@@ -4957,15 +4691,6 @@ export type ChangePasswordMutationVariables = Exact<{
 export type ChangePasswordMutation = {
   __typename?: 'Mutation';
   changePassword: boolean;
-};
-
-export type CheckoutAttemptQueryVariables = Exact<{
-  plan: SubscriptionPlan;
-}>;
-
-export type CheckoutAttemptQuery = {
-  __typename?: 'Query';
-  checkoutAttempt: string | null;
 };
 
 export type ListCommentChangesQueryVariables = Exact<{
@@ -6225,8 +5950,6 @@ export type GetDocRolePermissionsQuery = {
       permissions: {
         __typename?: 'DocPermissions';
         Doc_Copy: boolean;
-        Doc_Analytics_Read: boolean;
-        Doc_Analytics_Viewers_Read: boolean;
         Doc_Delete: boolean;
         Doc_Duplicate: boolean;
         Doc_Properties_Read: boolean;
@@ -6240,24 +5963,12 @@ export type GetDocRolePermissionsQuery = {
         Doc_Users_Manage: boolean;
         Doc_Users_Read: boolean;
         Doc_Comments_Create: boolean;
-        Doc_Comments_Moderate: boolean;
+        Doc_Comments_Delete: boolean;
         Doc_Comments_Read: boolean;
-        Doc_History_Read: boolean;
-        Doc_Preview: boolean;
-        Doc_Unpublish: boolean;
+        Doc_Comments_Resolve: boolean;
       };
     };
   };
-};
-
-export type ExpireCheckoutMutationVariables = Exact<{
-  plan: SubscriptionPlan;
-  attemptId: Scalars['String']['input'];
-}>;
-
-export type ExpireCheckoutMutation = {
-  __typename?: 'Mutation';
-  expireCheckout: boolean;
 };
 
 export type CopilotChatHistoryFragment = {
@@ -7452,45 +7163,18 @@ export type SubscriptionQuery = {
   currentUser: {
     __typename?: 'UserType';
     id: string;
-    subscriptionBilling: {
-      __typename?: 'SubscriptionBillingInfo';
-      subscriptions: Array<{
-        __typename?: 'SubscriptionType';
-        id: string | null;
-        status: SubscriptionStatus;
-        plan: SubscriptionPlan;
-        recurring: SubscriptionRecurring;
-        start: string;
-        end: string | null;
-        nextBillAt: string | null;
-        canceledAt: string | null;
-        variant: SubscriptionVariant | null;
-        provider: string | null;
-        iapStore: string | null;
-      }>;
-      conflicts: Array<{
-        __typename?: 'SubscriptionBillingGroup';
-        plan: SubscriptionPlan;
-        sources: Array<{
-          __typename?: 'SubscriptionBillingSource';
-          id: string;
-          provider: string;
-          iapStore: string | null;
-          recurring: SubscriptionRecurring | null;
-        }>;
-      }>;
-      manageable: Array<{
-        __typename?: 'SubscriptionBillingGroup';
-        plan: SubscriptionPlan;
-        sources: Array<{
-          __typename?: 'SubscriptionBillingSource';
-          id: string;
-          provider: string;
-          iapStore: string | null;
-          recurring: SubscriptionRecurring | null;
-        }>;
-      }>;
-    };
+    subscriptions: Array<{
+      __typename?: 'SubscriptionType';
+      id: string | null;
+      status: SubscriptionStatus;
+      plan: SubscriptionPlan;
+      recurring: SubscriptionRecurring;
+      start: string;
+      end: string | null;
+      nextBillAt: string | null;
+      canceledAt: string | null;
+      variant: SubscriptionVariant | null;
+    }>;
   } | null;
 };
 
@@ -7964,8 +7648,9 @@ export type GetWorkspaceRolePermissionsQuery = {
     permissions: {
       __typename?: 'WorkspacePermissions';
       Workspace_Administrators_Manage: boolean;
-      Workspace_Blobs_Manage: boolean;
-      Workspace_Blobs_Upload: boolean;
+      Workspace_Blobs_List: boolean;
+      Workspace_Blobs_Read: boolean;
+      Workspace_Blobs_Write: boolean;
       Workspace_Copilot: boolean;
       Workspace_CreateDoc: boolean;
       Workspace_Delete: boolean;
@@ -8022,11 +7707,6 @@ export type Queries =
       name: 'adminMailDeliveriesQuery';
       variables: AdminMailDeliveriesQueryVariables;
       response: AdminMailDeliveriesQuery;
-    }
-  | {
-      name: 'adminPaymentReconciliationQuery';
-      variables: AdminPaymentReconciliationQueryVariables;
-      response: AdminPaymentReconciliationQuery;
     }
   | {
       name: 'adminServerConfigQuery';
@@ -8102,11 +7782,6 @@ export type Queries =
       name: 'workspaceCalendarsQuery';
       variables: WorkspaceCalendarsQueryVariables;
       response: WorkspaceCalendarsQuery;
-    }
-  | {
-      name: 'checkoutAttemptQuery';
-      variables: CheckoutAttemptQueryVariables;
-      response: CheckoutAttemptQuery;
     }
   | {
       name: 'listCommentChangesQuery';
@@ -8431,11 +8106,6 @@ export type Mutations =
       response: ImportUsersMutation;
     }
   | {
-      name: 'reconcileAdminPaymentMutation';
-      variables: ReconcileAdminPaymentMutationVariables;
-      response: ReconcileAdminPaymentMutation;
-    }
-  | {
       name: 'rotateAuthSigningKeyMutation';
       variables: RotateAuthSigningKeyMutationVariables;
       response: RotateAuthSigningKeyMutation;
@@ -8459,11 +8129,6 @@ export type Mutations =
       name: 'updateAppConfigMutation';
       variables: UpdateAppConfigMutationVariables;
       response: UpdateAppConfigMutation;
-    }
-  | {
-      name: 'appStorePurchaseMutation';
-      variables: AppStorePurchaseMutationVariables;
-      response: AppStorePurchaseMutation;
     }
   | {
       name: 'deleteBlobMutation';
@@ -8669,11 +8334,6 @@ export type Mutations =
       name: 'deleteWorkspaceMutation';
       variables: DeleteWorkspaceMutationVariables;
       response: DeleteWorkspaceMutation;
-    }
-  | {
-      name: 'expireCheckoutMutation';
-      variables: ExpireCheckoutMutationVariables;
-      response: ExpireCheckoutMutation;
     }
   | {
       name: 'generateLicenseKeyMutation';

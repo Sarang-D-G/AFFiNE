@@ -201,7 +201,6 @@ export async function createRandomAIUser(): Promise<{
         subjectId: `test-ai:${created.id}`,
         metadata: {
           legacySync: false,
-          paidFrom: new Date().toISOString(),
         },
       },
     });
@@ -360,8 +359,4 @@ export async function enableShare(page: Page) {
   // wait for the menu to be visible
   await page.waitForTimeout(500);
   await page.getByTestId('share-link-menu-enable-share').click();
-  await expect(page.getByTestId('share-link-menu-trigger')).toHaveText(
-    'Read only',
-    { timeout: 30_000 }
-  );
 }

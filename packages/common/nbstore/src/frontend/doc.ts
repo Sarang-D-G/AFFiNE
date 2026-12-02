@@ -1,7 +1,6 @@
 import { groupBy } from 'lodash-es';
 import { nanoid } from 'nanoid';
 import {
-  BehaviorSubject,
   combineLatest,
   filter,
   first,
@@ -10,8 +9,6 @@ import {
   Observable,
   ReplaySubject,
   share,
-  shareReplay,
-  startWith,
   Subject,
   throttleTime,
 } from 'rxjs';
@@ -20,16 +17,16 @@ import {
   type Doc as YDoc,
   encodeStateAsUpdate,
   Map as YMap,
+  mergeUpdates,
   type Transaction as YTransaction,
 } from 'yjs';
 
-import type { DocRecord, DocStorage, PeerWorkspaceState } from '../storage';
-import type { DocSync, DocSyncState } from '../sync/doc';
+import type { DocRecord, DocStorage } from '../storage';
+import type { DocSync } from '../sync/doc';
 import { AsyncPriorityQueue } from '../utils/async-priority-queue';
 import { isEmptyUpdate } from '../utils/is-empty-update';
 import { takeUntilAbort } from '../utils/take-until-abort';
 import { MANUALLY_STOP, throwIfAborted } from '../utils/throw-if-aborted';
-import { mergeUpdates } from '../utils/yjs-codec';
 
 const NBSTORE_ORIGIN = 'nbstore-frontend';
 
@@ -113,7 +110,6 @@ export type DocFrontendState = {
    * the error message when syncing with remote peers
    */
   syncErrorMessage: string | null;
-  syncError?: DocSyncState['error'];
 };
 
 export class DocFrontend {
@@ -139,66 +135,6 @@ export class DocFrontend {
     private readonly sync: DocSync,
     readonly options: DocFrontendOptions = {}
   ) {}
-
-  private readonly pendingCreates$ = new BehaviorSubject<string[]>([]);
-  private readonly stopped$ = new BehaviorSubject(false);
-  readonly workspaceState$ = combineLatest([
-    this.sync.workspaceState$.pipe(startWith(null)),
-    this.pendingCreates$,
-    this.stopped$,
-  ]).pipe(
-    map(([state, pending, stopped]): PeerWorkspaceState | null => {
-      if (stopped)
-        return state ? { ...state, ready: false, docs: [], clocks: {} } : null;
-      if (!state && pending.length === 0) return null;
-      const current = state ?? {
-        ready: false,
-        cacheToken: 0,
-        docs: [],
-        clocks: {},
-      };
-      const ids = new Set(current.docs.map(doc => doc.docId));
-      return {
-        ...current,
-        docs: [
-          ...current.docs,
-          ...pending
-            .filter(id => !ids.has(id))
-            .map(docId => ({
-              docId,
-              timestamp: Date.now(),
-              lifecycle: null,
-              lifecycleChangedAt: null,
-              pendingCreate: true,
-            })),
-        ],
-      };
-    }),
-    shareReplay({ bufferSize: 1, refCount: true })
-  );
-
-  createDoc(docId: string) {
-    this.pendingCreates$.next([...this.pendingCreates$.value, docId]);
-    return this.sync.createDoc(docId).finally(() => {
-      this.pendingCreates$.next(
-        this.pendingCreates$.value.filter(id => id !== docId)
-      );
-    });
-  }
-
-  refreshWorkspaceState() {
-    return this.sync.refreshWorkspaceState();
-  }
-
-  async applyDocLifecycle(
-    docId: string,
-    lifecycle: 'trash' | 'restore' | 'delete'
-  ) {
-    if (!this.storage.applyDocLifecycle) {
-      throw new Error('Document lifecycle is unavailable');
-    }
-    return this.storage.applyDocLifecycle(docId, lifecycle);
-  }
 
   private _docState$(docId: string): Observable<DocFrontendDocState> {
     const frontendState$ = new Observable<{
@@ -268,7 +204,6 @@ export class DocFrontend {
       synced: sync.synced,
       syncRetrying: sync.retrying,
       syncErrorMessage: sync.errorMessage,
-      syncError: sync.error,
     })),
     share({
       connector: () => new ReplaySubject(1),
@@ -292,7 +227,6 @@ export class DocFrontend {
   }
 
   stop() {
-    this.stopped$.next(true);
     this.abort.abort(MANUALLY_STOP);
   }
 
@@ -300,10 +234,6 @@ export class DocFrontend {
     await this.storage.connection.waitForConnected(signal);
     const dispose = this.storage.subscribeDocUpdate((record, origin) => {
       this.event.onStorageUpdate(record, origin);
-    });
-    const disposeDelete = this.storage.subscribeDocDelete?.(docId => {
-      const doc = this.status.docs.get(docId);
-      if (doc) this.disconnectDoc(doc);
     });
     try {
       // wait for storage to connect
@@ -344,14 +274,7 @@ export class DocFrontend {
         }
 
         if (save?.length) {
-          try {
-            await this.jobs.save(docId, save as any, signal);
-          } catch (error) {
-            if (!(error instanceof Error) || error.name !== 'DOC_DELETED')
-              throw error;
-            const doc = this.status.docs.get(docId);
-            if (doc) this.disconnectDoc(doc);
-          }
+          await this.jobs.save(docId, save as any, signal);
         }
 
         this.status.currentJob = null;
@@ -359,7 +282,6 @@ export class DocFrontend {
       }
     } finally {
       dispose();
-      disposeDelete?.();
     }
   }
 
@@ -392,7 +314,6 @@ export class DocFrontend {
 
       const docRecord = await this.storage.getDoc(job.docId);
       throwIfAborted(signal);
-      if (this.status.docs.get(job.docId) !== doc) return;
 
       if (docRecord && !isEmptyUpdate(docRecord.bin)) {
         this.applyUpdate(job.docId, docRecord.bin);
@@ -471,16 +392,14 @@ export class DocFrontend {
   addPriority(id: string, priority: number) {
     const undoSyncPriority = this.sync?.addPriority(id, priority);
     const oldPriority = this.prioritySettings.get(id) ?? 0;
-    const newPriority = oldPriority + priority;
 
-    this.prioritySettings.set(id, newPriority);
-    this.status.jobDocQueue.setPriority(id, newPriority);
+    this.prioritySettings.set(id, priority);
+    this.status.jobDocQueue.setPriority(id, oldPriority + priority);
 
     return () => {
       const currentPriority = this.prioritySettings.get(id) ?? 0;
-      const restoredPriority = currentPriority - priority;
-      this.prioritySettings.set(id, restoredPriority);
-      this.status.jobDocQueue.setPriority(id, restoredPriority);
+      this.prioritySettings.set(id, currentPriority - priority);
+      this.status.jobDocQueue.setPriority(id, currentPriority - priority);
 
       undoSyncPriority?.();
     };
@@ -568,10 +487,9 @@ ${changedList}
   };
 
   protected mergeUpdates(updates: Uint8Array[]) {
-    return mergeUpdates(
-      updates.filter(bin => !isEmptyUpdate(bin)),
-      this.options?.mergeUpdates
-    );
+    const merge = this.options?.mergeUpdates ?? mergeUpdates;
+
+    return merge(updates.filter(bin => !isEmptyUpdate(bin)));
   }
 
   async waitForUpdated(docId?: string, abort?: AbortSignal) {

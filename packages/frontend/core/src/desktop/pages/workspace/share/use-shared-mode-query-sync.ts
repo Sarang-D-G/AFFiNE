@@ -46,15 +46,13 @@ export const useSharedModeQuerySync = ({
 
     const nextSearch = getSearchWithMode(location.search, currentPublishMode);
     if (nextSearch !== location.search) {
-      Promise.resolve(
-        navigate(
-          {
-            pathname: location.pathname,
-            search: nextSearch,
-          },
-          { replace: true }
-        )
-      ).catch(console.error);
+      navigate(
+        {
+          pathname: location.pathname,
+          search: nextSearch,
+        },
+        { replace: true }
+      );
     }
   }, [currentPublishMode, location.pathname, location.search, navigate]);
 

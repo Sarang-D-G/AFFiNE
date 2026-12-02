@@ -501,11 +501,9 @@ export const SAVE_AS_DOC = {
     let complete = false;
     (function addContent() {
       if (complete) return;
-      const newHost = [
-        ...document.querySelectorAll<EditorHost>('editor-host'),
-      ].find(candidate => candidate.store.id === newDoc.id);
+      const newHost = document.querySelector('editor-host');
       // FIXME: this is a hack to wait for the host to be ready, now we don't have a way to know if the new host is ready
-      if (!newHost) {
+      if (!newHost || newHost === host) {
         setTimeout(addContent, 100);
         return;
       }

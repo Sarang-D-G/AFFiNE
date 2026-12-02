@@ -13,9 +13,8 @@ import {
 import { GraphQLJSON, GraphQLJSONObject } from 'graphql-scalars';
 
 import { Config, hasNewerVersion, URLHelper } from '../../base';
-import { DeploymentType, Namespace } from '../../env';
+import { Namespace } from '../../env';
 import { Feature } from '../../models';
-import { ServerConfigHandle } from '../../native';
 import { CurrentUser, Public } from '../auth';
 import { Admin } from '../common';
 import { AvailableUserFeatureConfig } from '../features';
@@ -64,13 +63,8 @@ export class ServerConfigResolver {
   constructor(
     private readonly config: Config,
     private readonly url: URLHelper,
-    private readonly server: ServerService,
-    private readonly serverConfigHandle: ServerConfigHandle
+    private readonly server: ServerService
   ) {}
-
-  private get selfhosted() {
-    return this.serverConfigHandle.deploymentType === 'selfhosted';
-  }
 
   @Public()
   @Query(() => ServerConfigType, {
@@ -80,7 +74,7 @@ export class ServerConfigResolver {
     return {
       name:
         this.config.server.name ??
-        (this.selfhosted
+        (env.selfhosted
           ? 'AFFiNE Self-hosted'
           : env.namespaces.canary
             ? 'AFFiNE Canary Cloud'
@@ -89,7 +83,7 @@ export class ServerConfigResolver {
               : 'AFFiNE Cloud'),
       version: env.version,
       baseUrl: this.url.requestBaseUrl,
-      type: this.selfhosted ? DeploymentType.Selfhosted : DeploymentType.Affine,
+      type: env.DEPLOYMENT_TYPE,
       features: this.server.features,
     };
   }
@@ -118,7 +112,7 @@ export class ServerConfigResolver {
     description: 'fetch latest available upgradable release of server',
   })
   async availableUpgrade(): Promise<ReleaseVersionType | null> {
-    if (!this.selfhosted) {
+    if (!env.selfhosted) {
       return null;
     }
 
@@ -184,11 +178,8 @@ class UpdateAppConfigInput {
   @Field()
   key!: string;
 
-  @Field(() => GraphQLJSON, { nullable: true })
-  value?: any;
-
-  @Field(() => Boolean, { nullable: true })
-  clear?: boolean;
+  @Field(() => GraphQLJSON)
+  value!: any;
 }
 
 @ObjectType()
@@ -199,8 +190,8 @@ class AppConfigValidateResult {
   @Field()
   key!: string;
 
-  @Field(() => GraphQLJSON, { nullable: true })
-  value?: any;
+  @Field(() => GraphQLJSON)
+  value!: any;
 
   @Field()
   valid!: boolean;
@@ -215,17 +206,10 @@ export class AppConfigResolver {
   constructor(private readonly service: ServerService) {}
 
   @Query(() => GraphQLJSONObject, {
-    description: 'get visible app configuration values',
+    description: 'get the whole app configuration',
   })
-  async appConfig(): Promise<DeepPartial<AppConfig>> {
-    return await this.service.getEffectiveAdminConfig();
-  }
-
-  @Query(() => GraphQLJSONObject, {
-    description: 'get app configuration value sources and secret status',
-  })
-  appConfigMetadata() {
-    return this.service.getAdminConfigMetadata();
+  appConfig() {
+    return this.service.getConfig();
   }
 
   @Mutation(() => GraphQLJSONObject, {
@@ -262,17 +246,9 @@ export class AppConfigResolver {
       return {
         module: update.module,
         key: update.key,
-        value: this.service.getAdminConfigValue(
-          update.module,
-          update.key,
-          update.value
-        ),
+        value: update.value,
         valid: !error,
-        error: error
-          ? this.service.isSecretConfigKey(update.module, update.key)
-            ? 'Invalid value'
-            : error.data.hint
-          : undefined,
+        error: error?.data.hint,
       };
     });
   }

@@ -1,16 +1,10 @@
-import { notify, useConfirmModal } from '@affine/component';
 import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hooks';
 import {
   SubscriptionService,
   UserQuotaService,
 } from '@affine/core/modules/cloud';
 import { UrlService } from '@affine/core/modules/url';
-import { UserFriendlyError } from '@affine/error';
-import {
-  type CreateCheckoutSessionInput,
-  SubscriptionPlan,
-} from '@affine/graphql';
-import { useI18n } from '@affine/i18n';
+import type { CreateCheckoutSessionInput } from '@affine/graphql';
 import { useService } from '@toeverything/infra';
 import { nanoid } from 'nanoid';
 import {
@@ -39,12 +33,10 @@ export const CheckoutSlot = ({
   onCheckoutSuccess,
   renderer: Renderer,
 }: CheckoutSlotProps) => {
-  const t = useI18n();
   const [idempotencyKey, setIdempotencyKey] = useState(nanoid());
   const [isMutating, setMutating] = useState(false);
   const [isOpenedExternalWindow, setOpenedExternalWindow] = useState(false);
   const urlService = useService(UrlService);
-  const { openConfirmModal } = useConfirmModal();
 
   const subscriptionService = useService(SubscriptionService);
   const userQuotaService = useService(UserQuotaService);
@@ -65,82 +57,31 @@ export const CheckoutSlot = ({
     return;
   }, [isOpenedExternalWindow, revalidate, subscriptionService]);
 
-  const openCheckout = useCallback(
-    async (key: string) => {
+  const subscribe = useAsyncCallback(async () => {
+    setMutating(true);
+    onBeforeCheckout?.();
+    try {
       const session = await subscriptionService.createCheckoutSession({
+        idempotencyKey,
         ...checkoutOptions,
-        idempotencyKey: key,
       });
       urlService.openExternal(session);
       setOpenedExternalWindow(true);
       setIdempotencyKey(nanoid());
       onCheckoutSuccess?.();
-    },
-    [checkoutOptions, onCheckoutSuccess, subscriptionService, urlService]
-  );
-
-  const subscribe = useAsyncCallback(async () => {
-    setMutating(true);
-    onBeforeCheckout?.();
-    const reportError = (error: unknown) => {
-      if (onCheckoutError) {
-        onCheckoutError(error);
-      } else {
-        notify.error(UserFriendlyError.fromAny(error));
-      }
-    };
-    try {
-      await openCheckout(idempotencyKey);
-    } catch (error) {
-      const plan = checkoutOptions.plan ?? SubscriptionPlan.Pro;
-      if (
-        UserFriendlyError.fromAny(error).name === 'PURCHASE_IN_PROGRESS' &&
-        (plan === SubscriptionPlan.Pro || plan === SubscriptionPlan.AI)
-      ) {
-        try {
-          const attemptId = await subscriptionService.checkoutAttempt(plan);
-          if (attemptId) {
-            openConfirmModal({
-              title: t['com.affine.payment.modal.end-checkout.title'](),
-              description:
-                t['com.affine.payment.modal.end-checkout.description'](),
-              confirmText: t['com.affine.payment.modal.end-checkout.confirm'](),
-              onConfirm: async () => {
-                try {
-                  if (
-                    await subscriptionService.expireCheckout(plan, attemptId)
-                  ) {
-                    const key = nanoid();
-                    setIdempotencyKey(key);
-                    await openCheckout(key);
-                  } else {
-                    reportError(error);
-                  }
-                } catch (expireError) {
-                  reportError(expireError);
-                }
-              },
-            });
-            return;
-          }
-        } catch (lookupError) {
-          reportError(lookupError);
-          return;
-        }
-      }
-      reportError(error);
+    } catch (e) {
+      onCheckoutError?.(e);
     } finally {
       setMutating(false);
     }
   }, [
-    checkoutOptions.plan,
+    checkoutOptions,
     idempotencyKey,
     onBeforeCheckout,
     onCheckoutError,
-    openCheckout,
-    openConfirmModal,
+    onCheckoutSuccess,
     subscriptionService,
-    t,
+    urlService,
   ]);
 
   return <Renderer onClick={subscribe} loading={isMutating} />;

@@ -71,37 +71,6 @@ type StoredChatMessage = Prisma.AiSessionMessageGetPayload<{
   };
 }>;
 
-const SESSION_META_SELECT = {
-  id: true,
-  userId: true,
-  workspaceId: true,
-  docId: true,
-  parentSessionId: true,
-  pinned: true,
-  title: true,
-  focus: true,
-  promptName: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.AiSessionSelect;
-
-const SESSION_SELECT = {
-  ...SESSION_META_SELECT,
-  messages: {
-    select: {
-      id: true,
-      role: true,
-      content: true,
-      attachments: true,
-      streamObjects: true,
-      params: true,
-      scopeSnapshot: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: 'asc' },
-  },
-} satisfies Prisma.AiSessionSelect;
-
 type PureChatSession = {
   sessionId: string;
   workspaceId: string;
@@ -112,7 +81,6 @@ type PureChatSession = {
   // connect ids
   userId: string;
   parentSessionId?: string | null;
-  personal?: boolean;
 };
 
 type ChatSession = PureChatSession & {
@@ -135,16 +103,15 @@ export type ForkSessionOptions = Omit<
   messages: ChatMessage[];
 };
 
-type UpdateChatSessionMessage = ChatSessionBaseState &
-  Pick<ChatSession, 'workspaceId'> & {
-    messages: ChatMessage[];
-  };
+type UpdateChatSessionMessage = ChatSessionBaseState & {
+  messages: ChatMessage[];
+};
 
 export type UpdateChatSessionOptions = ChatSessionBaseState &
   Pick<
     Partial<ChatSession>,
     'docId' | 'pinned' | 'promptName' | 'promptAction' | 'title'
-  > & { workspaceId: string; personal?: boolean };
+  >;
 
 export type UpdateChatSession = ChatSessionBaseState & UpdateChatSessionOptions;
 
@@ -152,14 +119,13 @@ export type ListSessionOptions = Pick<
   Partial<ChatSession>,
   'sessionId' | 'workspaceId' | 'docId' | 'pinned'
 > & {
-  userId: string;
+  userId: string | undefined;
   action?: boolean;
   fork?: boolean;
   limit?: number;
   skip?: number;
   sessionOrder?: 'asc' | 'desc';
   messageOrder?: 'asc' | 'desc';
-  personal?: boolean;
 
   // extra condition
   withPrompt?: boolean;
@@ -171,28 +137,10 @@ export type CleanupSessionOptions = Pick<
   'userId' | 'workspaceId' | 'docId'
 > & {
   sessionIds: string[];
-  personal?: boolean;
 };
 
 @Injectable()
 export class CopilotSessionModel extends BaseModel {
-  private async lockPersonalScope(
-    workspaceId: string,
-    actorUserId: string,
-    personal?: boolean
-  ) {
-    if (!personal) return;
-    await this.db
-      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`copilot-personal:${workspaceId}`}, 0))`;
-    const canonical = await this.db.workspace.count({
-      where: { id: workspaceId },
-    });
-    if (canonical) throw new CopilotSessionNotFound();
-    const foreign = await this.db.aiSession.count({
-      where: { workspaceId, userId: { not: actorUserId } },
-    });
-    if (foreign) throw new CopilotSessionNotFound();
-  }
   private noActionPromptCondition(): Prisma.AiSessionWhereInput {
     return {
       OR: [{ promptAction: null }, { promptAction: '' }],
@@ -427,11 +375,6 @@ export class CopilotSessionModel extends BaseModel {
 
   @Transactional()
   async create(state: ChatSession, reuseChat = false): Promise<string> {
-    await this.lockPersonalScope(
-      state.workspaceId,
-      state.userId,
-      state.personal
-    );
     // find and return existing session if session is chat session
     if (reuseChat && !state.promptAction) {
       const sessionId = await this.find(state);
@@ -543,51 +486,49 @@ export class CopilotSessionModel extends BaseModel {
   }
 
   @Transactional()
-  async get(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
-  ) {
-    await this.lockPersonalScope(workspaceId, userId, personal);
-    return await this.getExists(sessionId, SESSION_SELECT, {
-      userId,
-      workspaceId,
+  async get(sessionId: string) {
+    return await this.getExists(sessionId, {
+      id: true,
+      userId: true,
+      workspaceId: true,
+      docId: true,
+      parentSessionId: true,
+      pinned: true,
+      title: true,
+      focus: true,
+      promptName: true,
+      createdAt: true,
+      updatedAt: true,
+      messages: {
+        select: {
+          id: true,
+          role: true,
+          content: true,
+          attachments: true,
+          streamObjects: true,
+          params: true,
+          scopeSnapshot: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      },
     });
   }
 
   @Transactional()
-  async getMeta(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    personal?: boolean
-  ) {
-    await this.lockPersonalScope(workspaceId, userId, personal);
-    return await this.getExists(sessionId, SESSION_META_SELECT, {
-      userId,
-      workspaceId,
-    });
-  }
-
-  @Transactional()
-  async getOwnedScope(sessionId: string, userId: string) {
-    return await this.getExists(
-      sessionId,
-      { workspaceId: true, docId: true },
-      { userId }
-    );
-  }
-
-  @Transactional()
-  async getForBackground(
-    sessionId: string,
-    userId: string,
-    workspaceId: string
-  ) {
-    return await this.getExists(sessionId, SESSION_SELECT, {
-      userId,
-      workspaceId,
+  async getMeta(sessionId: string) {
+    return await this.getExists(sessionId, {
+      id: true,
+      userId: true,
+      workspaceId: true,
+      docId: true,
+      parentSessionId: true,
+      pinned: true,
+      title: true,
+      focus: true,
+      promptName: true,
+      createdAt: true,
+      updatedAt: true,
     });
   }
 
@@ -600,44 +541,49 @@ export class CopilotSessionModel extends BaseModel {
       return maybeValue !== undefined ? maybeValue : undefined;
     }
 
-    return {
-      userId,
-      workspaceId,
-      docId: getEqCond(docId),
-      id: getEqCond(sessionId),
-      deletedAt: null,
-      pinned: getEqCond(options.pinned),
-      ...(action === false ? this.noActionPromptCondition() : {}),
-      ...(action === true ? { NOT: this.noActionPromptCondition() } : {}),
-      ...(fork === true
-        ? { parentSessionId: { not: null } }
-        : fork === false
-          ? { parentSessionId: null }
-          : {}),
-    };
+    const conditions: Prisma.AiSessionWhereInput['OR'] = [
+      {
+        userId,
+        workspaceId,
+        docId: getEqCond(docId),
+        id: getEqCond(sessionId),
+        deletedAt: null,
+        pinned: getEqCond(options.pinned),
+        ...(action === false ? this.noActionPromptCondition() : {}),
+        ...(action === true ? { NOT: this.noActionPromptCondition() } : {}),
+        ...(fork === true
+          ? { parentSessionId: { not: null } }
+          : fork === false
+            ? { parentSessionId: null }
+            : {}),
+      },
+    ];
+
+    if (!action && fork) {
+      // query forked sessions from other users
+      // only query forked session if fork == true and action == false
+      conditions.push({
+        userId: { not: userId },
+        workspaceId: workspaceId,
+        docId: docId ?? null,
+        id: getEqCond(sessionId),
+        ...this.noActionPromptCondition(),
+        // should only find forked session
+        parentSessionId: { not: null },
+        deletedAt: null,
+      });
+    }
+
+    return { OR: conditions };
   }
 
-  @Transactional()
   async count(options: ListSessionOptions) {
-    if (options.workspaceId)
-      await this.lockPersonalScope(
-        options.workspaceId,
-        options.userId,
-        options.personal
-      );
     return await this.db.aiSession.count({
       where: this.getListConditions(options),
     });
   }
 
-  @Transactional()
   async list(options: ListSessionOptions) {
-    if (options.workspaceId)
-      await this.lockPersonalScope(
-        options.workspaceId,
-        options.userId,
-        options.personal
-      );
     return await this.db.aiSession.findMany({
       where: this.getListConditions(options),
       select: {
@@ -696,12 +642,6 @@ export class CopilotSessionModel extends BaseModel {
   ): Promise<string> {
     const { userId, sessionId, docId, promptName, pinned, title } = options;
     const sanitizedTitle = this.sanitizeString(title);
-    if (options.workspaceId)
-      await this.lockPersonalScope(
-        options.workspaceId,
-        options.userId,
-        options.personal
-      );
     const session = await this.getExists(
       sessionId,
       {
@@ -712,7 +652,7 @@ export class CopilotSessionModel extends BaseModel {
         pinned: true,
         promptAction: true,
       },
-      { userId, workspaceId: options.workspaceId }
+      { userId }
     );
     if (!session) {
       throw new CopilotSessionNotFound();
@@ -751,7 +691,7 @@ export class CopilotSessionModel extends BaseModel {
     }
 
     await this.db.aiSession.update({
-      where: { id: sessionId, userId, workspaceId: options.workspaceId },
+      where: { id: sessionId },
       data: {
         docId,
         promptName,
@@ -764,34 +704,8 @@ export class CopilotSessionModel extends BaseModel {
     return sessionId;
   }
 
-  async setTitleIfAbsent(options: {
-    userId: string;
-    sessionId: string;
-    workspaceId: string;
-    title: string;
-  }): Promise<boolean> {
-    const { userId, sessionId, workspaceId, title } = options;
-    const { count } = await this.db.aiSession.updateMany({
-      where: {
-        id: sessionId,
-        userId,
-        workspaceId,
-        title: null,
-        deletedAt: null,
-        ...this.noActionPromptCondition(),
-      },
-      data: { title: this.sanitizeString(title) },
-    });
-    return count > 0;
-  }
-
   @Transactional()
   async cleanup(options: CleanupSessionOptions): Promise<string[]> {
-    await this.lockPersonalScope(
-      options.workspaceId,
-      options.userId,
-      options.personal
-    );
     const sessions = await this.db.aiSession.findMany({
       where: {
         id: { in: options.sessionIds },
@@ -820,31 +734,20 @@ export class CopilotSessionModel extends BaseModel {
   @Transactional()
   async getMessages(
     sessionId: string,
-    userId: string,
-    workspaceId: string,
     select?: Prisma.AiSessionMessageSelect,
     orderBy?: Prisma.AiSessionMessageOrderByWithRelationInput
   ) {
     return this.db.aiSessionMessage.findMany({
-      where: { sessionId, session: { userId, workspaceId } },
+      where: { sessionId },
       select,
       orderBy: orderBy ?? { createdAt: 'asc' },
     });
   }
 
   @Transactional()
-  async getMessage(
-    sessionId: string,
-    userId: string,
-    workspaceId: string,
-    messageId: string
-  ) {
+  async getMessage(sessionId: string, messageId: string) {
     const message = await this.db.aiSessionMessage.findFirst({
-      where: {
-        id: messageId,
-        sessionId,
-        session: { userId, workspaceId },
-      },
+      where: { id: messageId, sessionId },
       select: {
         id: true,
         compatSubmissionId: true,
@@ -864,16 +767,10 @@ export class CopilotSessionModel extends BaseModel {
   @Transactional()
   async findMessageByCompatSubmissionId(
     sessionId: string,
-    userId: string,
-    workspaceId: string,
     compatSubmissionId: string
   ) {
     const message = await this.db.aiSessionMessage.findFirst({
-      where: {
-        sessionId,
-        compatSubmissionId,
-        session: { userId, workspaceId },
-      },
+      where: { sessionId, compatSubmissionId },
       select: {
         id: true,
         compatSubmissionId: true,
@@ -893,8 +790,8 @@ export class CopilotSessionModel extends BaseModel {
 
   @Transactional()
   async updateMessages(state: UpdateChatSessionMessage) {
-    const { sessionId, userId, workspaceId, messages } = state;
-    const haveSession = await this.has(sessionId, userId, { workspaceId });
+    const { sessionId, userId, messages } = state;
+    const haveSession = await this.has(sessionId, userId);
     if (!haveSession) {
       throw new CopilotSessionNotFound();
     }
@@ -918,7 +815,7 @@ export class CopilotSessionModel extends BaseModel {
       // only count message generated by user
       const userMessages = sanitizedMessages.filter(m => m.role === 'user');
       await this.db.aiSession.update({
-        where: { id: sessionId, userId, workspaceId },
+        where: { id: sessionId },
         data: {
           messageCost: { increment: userMessages.length },
         },
@@ -930,8 +827,6 @@ export class CopilotSessionModel extends BaseModel {
   async appendMessage(state: {
     sessionId: string;
     userId: string;
-    workspaceId: string;
-    personal?: boolean;
     message: ChatMessage;
     focus?: SessionFocus;
     artifacts?: Array<{
@@ -941,15 +836,10 @@ export class CopilotSessionModel extends BaseModel {
       metadata?: Record<string, unknown>;
     }>;
   }) {
-    await this.lockPersonalScope(
-      state.workspaceId,
-      state.userId,
-      state.personal
-    );
     const session = await this.getExists(
       state.sessionId,
       { id: true, workspaceId: true },
-      { userId: state.userId, workspaceId: state.workspaceId }
+      { userId: state.userId }
     );
     if (!session) {
       throw new CopilotSessionNotFound();
@@ -1009,11 +899,7 @@ export class CopilotSessionModel extends BaseModel {
     });
 
     await this.db.aiSession.update({
-      where: {
-        id: state.sessionId,
-        userId: state.userId,
-        workspaceId: state.workspaceId,
-      },
+      where: { id: state.sessionId },
       data: {
         messageCost:
           message.role === AiSessionMessageRole.user
@@ -1029,24 +915,18 @@ export class CopilotSessionModel extends BaseModel {
   @Transactional()
   async trimAfterMessage(
     sessionId: string,
-    userId: string,
-    workspaceId: string,
     messageId: string,
     removeTargetMessage = false
   ) {
-    const session = await this.getExists(
-      sessionId,
-      { id: true },
-      { userId, workspaceId }
-    );
+    const session = await this.getExists(sessionId, {
+      id: true,
+    });
     if (!session) {
       throw new CopilotSessionNotFound();
     }
 
     const messages = await this.getMessages(
       sessionId,
-      userId,
-      workspaceId,
       { id: true, role: true, content: true, params: true },
       { createdAt: 'asc' }
     );
@@ -1063,23 +943,18 @@ export class CopilotSessionModel extends BaseModel {
       return;
     }
 
-    await this.db.aiSessionMessage.deleteMany({
-      where: { id: { in: ids }, session: { userId, workspaceId } },
-    });
+    await this.db.aiSessionMessage.deleteMany({ where: { id: { in: ids } } });
 
-    const remainingMessages = await this.getMessages(
-      sessionId,
-      userId,
-      workspaceId,
-      { role: true }
-    );
+    const remainingMessages = await this.getMessages(sessionId, {
+      role: true,
+    });
     const userMessageCount = remainingMessages.filter(message =>
       this.isCountedUserMessage(message)
     ).length;
 
     if (userMessageCount <= 1) {
       await this.db.aiSession.update({
-        where: { id: sessionId, userId, workspaceId },
+        where: { id: sessionId },
         data: { title: null },
       });
     }
@@ -1088,21 +963,15 @@ export class CopilotSessionModel extends BaseModel {
   @Transactional()
   async revertLatestMessage(
     sessionId: string,
-    userId: string,
-    removeLatestUserMessage: boolean,
-    workspaceId: string,
-    personal?: boolean
+    removeLatestUserMessage: boolean
   ) {
-    await this.lockPersonalScope(workspaceId, userId, personal);
-    const session = await this.getExists(
-      sessionId,
-      { id: true },
-      { userId, workspaceId }
-    );
+    const session = await this.getExists(sessionId, {
+      id: true,
+    });
     if (!session) {
       throw new CopilotSessionNotFound();
     }
-    const messages = await this.getMessages(session.id, userId, workspaceId, {
+    const messages = await this.getMessages(session.id, {
       id: true,
       role: true,
       content: true,
@@ -1116,24 +985,19 @@ export class CopilotSessionModel extends BaseModel {
       .map(({ id }) => id);
 
     if (ids.length) {
-      await this.db.aiSessionMessage.deleteMany({
-        where: { id: { in: ids }, session: { userId, workspaceId } },
-      });
+      await this.db.aiSessionMessage.deleteMany({ where: { id: { in: ids } } });
 
       // clear the title if there only one round of conversation left
-      const remainingMessages = await this.getMessages(
-        session.id,
-        userId,
-        workspaceId,
-        { role: true }
-      );
+      const remainingMessages = await this.getMessages(session.id, {
+        role: true,
+      });
       const userMessageCount = remainingMessages.filter(message =>
         this.isCountedUserMessage(message)
       ).length;
 
       if (userMessageCount <= 1) {
         await this.db.aiSession.update({
-          where: { id: session.id, userId, workspaceId },
+          where: { id: session.id },
           data: { title: null },
         });
       }
@@ -1172,58 +1036,54 @@ export class CopilotSessionModel extends BaseModel {
     return Math.max(0, quotaBackedCost);
   }
 
-  async cleanupEmptySessions(earlyThen: Date, limit = 100) {
-    const unused = await this.db.aiSession.findMany({
+  async cleanupEmptySessions(earlyThen: Date) {
+    // delete never used sessions
+    const { count: removed } = await this.db.aiSession.deleteMany({
       where: {
         messageCost: 0,
         deletedAt: null,
+        // filter session updated more than 24 hours ago
         updatedAt: { lt: earlyThen },
       },
-      select: { id: true },
-      orderBy: { updatedAt: 'asc' },
-      take: limit,
-    });
-    const { count: removed } = await this.db.aiSession.deleteMany({
-      where: { id: { in: unused.map(session => session.id) } },
     });
 
-    const remaining = Math.max(0, limit - removed);
-    const empty = remaining
-      ? await this.db.aiSession.findMany({
-          where: {
-            deletedAt: null,
-            messages: { none: {} },
-            updatedAt: { lt: earlyThen },
-          },
-          select: { id: true },
-          orderBy: { updatedAt: 'asc' },
-          take: remaining,
-        })
-      : [];
+    // mark empty sessions as deleted
     const { count: cleaned } = await this.db.aiSession.updateMany({
-      where: { id: { in: empty.map(session => session.id) } },
-      data: { deletedAt: new Date(), pinned: false },
+      where: {
+        deletedAt: null,
+        messages: { none: {} },
+        // filter session updated more than 24 hours ago
+        updatedAt: { lt: earlyThen },
+      },
+      data: {
+        deletedAt: new Date(),
+        pinned: false,
+      },
     });
 
     return { removed, cleaned };
   }
 
-  async toBeGenerateTitle(limit = 100) {
-    return await this.db.aiSession.findMany({
-      where: {
-        title: null,
-        deletedAt: null,
-        ...this.noActionPromptCondition(),
-        messages: { some: { role: AiSessionMessageRole.assistant } },
-      },
-      select: {
-        id: true,
-        userId: true,
-        workspaceId: true,
-        _count: { select: { messages: { where: { role: 'assistant' } } } },
-      },
-      orderBy: { updatedAt: 'asc' },
-      take: limit,
-    });
+  @Transactional()
+  async toBeGenerateTitle() {
+    const sessions = await this.db.aiSession
+      .findMany({
+        where: {
+          title: null,
+          deletedAt: null,
+          messages: { some: {} },
+          // only generate titles for non-actions sessions
+          ...this.noActionPromptCondition(),
+        },
+        select: {
+          id: true,
+          // count assistant messages
+          _count: { select: { messages: { where: { role: 'assistant' } } } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      })
+      .then(s => s.filter(s => s._count.messages > 0));
+
+    return sessions;
   }
 }

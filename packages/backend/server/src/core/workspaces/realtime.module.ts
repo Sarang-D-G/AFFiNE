@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 
-import { DocStorageModule } from '../doc';
 import { PermissionModule } from '../permission';
 import { QuotaServiceModule } from '../quota';
 import { DocGrantsService } from './doc-grants';
@@ -15,7 +14,7 @@ import {
 } from './realtime';
 
 @Module({
-  imports: [DocStorageModule, PermissionModule, QuotaServiceModule],
+  imports: [PermissionModule, QuotaServiceModule],
   providers: [
     DocGrantsService,
     WorkspaceAccessRealtimeProvider,

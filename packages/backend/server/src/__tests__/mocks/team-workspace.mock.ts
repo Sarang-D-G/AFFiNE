@@ -19,8 +19,7 @@ export class MockTeamWorkspace extends Mocker<
       data: {
         targetType: 'workspace',
         targetId: id,
-        source: 'admin_grant',
-        subjectId: `admin_grant:workspace:${id}`,
+        source: 'cloud_subscription',
         plan: 'team',
         status: 'active',
         quantity,

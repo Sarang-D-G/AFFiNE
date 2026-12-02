@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
+import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
 
-import { canonicalizeDocumentIdentity, mergeUpdates } from '../../native';
+import { DocID } from '../../core/utils/doc';
 
 export class Guid1698398506533 {
   // do the migration
@@ -22,19 +23,19 @@ export class Guid1698398506533 {
 
       lastTurnCount = docs.length;
       for (const doc of docs) {
-        const docId = canonicalizeDocumentIdentity(doc.id, doc.workspaceId);
+        const docId = new DocID(doc.id, doc.workspaceId);
 
         // NOTE:
         // `doc.id` could be 'space:xxx' or 'xxx'
-        // `docId.docId` is always 'xxx'
+        // `docId.guid` is always 'xxx'
         // what we want achieve is:
         //   if both 'space:xxx' and 'xxx' exist, merge 'space:xxx' to 'xxx' and delete it
         //   else just modify 'space:xxx' to 'xxx'
 
-        if (!docId.isWorkspace && docId.docId !== doc.id) {
+        if (docId && !docId.isWorkspace && docId.guid !== doc.id) {
           const existingUpdate = await db.snapshot.findFirst({
             where: {
-              id: docId.docId,
+              id: docId.guid,
               workspaceId: doc.workspaceId,
             },
             select: {
@@ -62,10 +63,10 @@ export class Guid1698398506533 {
             }
 
             // recover
-            const update = mergeUpdates([
-              Buffer.from(toBeMergeUpdate.blob),
-              Buffer.from(existingUpdate.blob),
-            ]);
+            const yDoc = new Doc();
+            applyUpdate(yDoc, toBeMergeUpdate.blob);
+            applyUpdate(yDoc, existingUpdate.blob);
+            const update = encodeStateAsUpdate(yDoc);
 
             await db.$transaction([
               // we already have 'xxx', delete 'space:xxx'
@@ -78,7 +79,7 @@ export class Guid1698398506533 {
               db.snapshot.update({
                 where: {
                   workspaceId_id: {
-                    id: docId.docId,
+                    id: docId.guid,
                     workspaceId: doc.workspaceId,
                   },
                 },
@@ -98,7 +99,7 @@ export class Guid1698398506533 {
                 },
               },
               data: {
-                id: docId.docId,
+                id: docId.guid,
               },
             });
           }

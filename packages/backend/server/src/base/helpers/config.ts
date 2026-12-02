@@ -1,6 +1,4 @@
-import serverNativeModule from '@affine/server-native';
-
-import { defineNativeModuleConfig } from '../config';
+import { defineModuleConfig } from '../config';
 
 declare global {
   interface AppConfigSchema {
@@ -10,8 +8,11 @@ declare global {
   }
 }
 
-defineNativeModuleConfig(
-  'crypto',
-  serverNativeModule.appConfigDescriptors('crypto'),
-  serverNativeModule.validateAppConfigValue
-);
+defineModuleConfig('crypto', {
+  privateKey: {
+    desc: 'The private key for used by the crypto module to create signed tokens or encrypt data.',
+    env: 'AFFINE_PRIVATE_KEY',
+    default: '',
+    schema: { type: 'string' },
+  },
+});

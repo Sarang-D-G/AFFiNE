@@ -4,7 +4,7 @@ import ava, { TestFn } from 'ava';
 import Sinon from 'sinon';
 
 import { BackendRuntimeProvider } from '../../core/backend-runtime';
-import { DocStorageModule, DocStorageWorkerModule } from '../../core/doc';
+import { DocStorageModule } from '../../core/doc';
 import { DocStorageCronJob } from '../../core/doc/job';
 import { createTestingModule, type TestingModule } from '../utils';
 
@@ -12,11 +12,7 @@ interface Context {
   module: TestingModule;
   db: PrismaClient;
   cronJob: DocStorageCronJob;
-  runtime: {
-    nodeCryptoPrivateKey: Sinon.SinonStub;
-    cleanupExpiredSnapshotHistories: Sinon.SinonStub;
-    executeAuthSessionCommandV1: Sinon.SinonStub;
-  };
+  runtime: { cleanupExpiredSnapshotHistories: Sinon.SinonStub };
 }
 
 const test = ava as TestFn<Context>;
@@ -24,16 +20,10 @@ const test = ava as TestFn<Context>;
 // cleanup database before each test
 test.before(async t => {
   t.context.runtime = {
-    nodeCryptoPrivateKey: Sinon.stub().returns(''),
     cleanupExpiredSnapshotHistories: Sinon.stub(),
-    executeAuthSessionCommandV1: Sinon.stub().resolves({}),
   };
   t.context.module = await createTestingModule({
-    imports: [
-      ScheduleModule.forRoot(),
-      DocStorageModule,
-      DocStorageWorkerModule,
-    ],
+    imports: [ScheduleModule.forRoot(), DocStorageModule],
     tapModule: builder => {
       builder
         .overrideProvider(BackendRuntimeProvider)
@@ -90,7 +80,7 @@ test('should be able to cleanup expired history', async t => {
   runtime.cleanupExpiredSnapshotHistories.onCall(0).resolves(1000);
   runtime.cleanupExpiredSnapshotHistories.onCall(1).resolves(10);
 
-  await t.context.cronJob.nightlyJob();
+  await t.context.cronJob.cleanExpiredHistories();
 
   t.is(runtime.cleanupExpiredSnapshotHistories.callCount, 2);
 });

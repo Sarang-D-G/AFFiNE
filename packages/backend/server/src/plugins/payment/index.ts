@@ -3,45 +3,66 @@ import './config';
 import { Module } from '@nestjs/common';
 
 import { ServerConfigModule } from '../../core';
+import { EntitlementModule } from '../../core/entitlement';
 import { FeatureModule } from '../../core/features';
+import { MailModule } from '../../core/mail';
 import { PermissionModule } from '../../core/permission';
+import { QuotaModule } from '../../core/quota';
 import { UserModule } from '../../core/user';
 import { WorkspaceModule } from '../../core/workspaces';
-import { AdminPaymentResolver } from './admin-resolver';
 import { StripeWebhookController } from './controller';
+import { SubscriptionCronJobs } from './cron';
 import { PaymentEventHandlers } from './event';
+import { LicenseController } from './license/controller';
 import {
-  LegacyLicenseController,
-  LicenseController,
-} from './license-controller';
+  SelfhostTeamSubscriptionManager,
+  UserSubscriptionManager,
+  WorkspaceSubscriptionManager,
+} from './manager';
 import {
+  SubscriptionResolver,
   UserSubscriptionResolver,
   WorkspaceSubscriptionResolver,
-} from './read-resolver';
-import { SubscriptionResolver } from './resolver';
-import { RevenueCatWebhookController } from './revenuecat-controller';
+} from './resolver';
+import {
+  RevenueCatService,
+  RevenueCatWebhookController,
+  RevenueCatWebhookHandler,
+} from './revenuecat';
 import { SubscriptionService } from './service';
+import { StripeFactory, StripeProvider } from './stripe';
+import { StripeWebhook } from './webhook';
 
 @Module({
   imports: [
     FeatureModule,
+    QuotaModule,
     UserModule,
     PermissionModule,
     WorkspaceModule,
+    MailModule,
     ServerConfigModule,
+    EntitlementModule,
   ],
   providers: [
-    AdminPaymentResolver,
+    StripeFactory,
+    StripeProvider,
+    RevenueCatService,
     SubscriptionService,
     SubscriptionResolver,
     UserSubscriptionResolver,
+    StripeWebhook,
+    RevenueCatWebhookHandler,
+    UserSubscriptionManager,
+    WorkspaceSubscriptionManager,
+    SelfhostTeamSubscriptionManager,
+    SubscriptionCronJobs,
     WorkspaceSubscriptionResolver,
     PaymentEventHandlers,
   ],
   controllers: [
     StripeWebhookController,
     LicenseController,
-    LegacyLicenseController,
     RevenueCatWebhookController,
   ],
 })

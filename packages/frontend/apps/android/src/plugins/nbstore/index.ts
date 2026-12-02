@@ -2,6 +2,7 @@ import {
   base64ToUint8Array,
   uint8ArrayToBase64,
 } from '@affine/core/modules/workspace-engine';
+import { normalizeNativeOptional } from '@affine/mobile-shared/nbstore/optional';
 import {
   decodePayload,
   MOBILE_BLOB_FILE_PREFIX,
@@ -10,12 +11,10 @@ import {
   type BlobRecord,
   type CrawlResult,
   type DocClock,
-  type DocDiff,
   type DocIndexedClock,
   type DocRecord,
   type ListedBlobRecord,
   parseUniversalId,
-  type PeerWorkspaceState,
 } from '@affine/nbstore';
 import { type NativeDBApis } from '@affine/nbstore/sqlite';
 import { registerPlugin } from '@capacitor/core';
@@ -37,55 +36,62 @@ export const NbStoreNativeDBApis: NativeDBApis = {
   pushUpdate: async function (
     id: string,
     docId: string,
-    update: Uint8Array,
-    createForPeer?: string
+    update: Uint8Array
   ): Promise<Date> {
     const { timestamp } = await NbStore.pushUpdate({
       id,
       docId,
       data: await uint8ArrayToBase64(update),
-      createForPeer,
     });
     return new Date(timestamp);
   },
-  getDoc: async function (
+  getDocSnapshot: async function (
     id: string,
     docId: string
   ): Promise<DocRecord | null> {
-    const record = await NbStore.getDoc({ id, docId });
-    return record
+    const snapshot = await NbStore.getDocSnapshot({ id, docId });
+    return snapshot
       ? {
-          bin: base64ToUint8Array(record.bin),
-          docId: record.docId,
-          timestamp: new Date(record.timestamp),
+          bin: base64ToUint8Array(snapshot.bin),
+          docId: snapshot.docId,
+          timestamp: new Date(snapshot.timestamp),
         }
       : null;
   },
-  getDocDiff: async function (
+  setDocSnapshot: async function (
+    id: string,
+    snapshot: DocRecord
+  ): Promise<boolean> {
+    const { success } = await NbStore.setDocSnapshot({
+      id,
+      docId: snapshot.docId,
+      bin: await uint8ArrayToBase64(snapshot.bin),
+      timestamp: snapshot.timestamp.getTime(),
+    });
+    return success;
+  },
+  getDocUpdates: async function (
+    id: string,
+    docId: string
+  ): Promise<DocRecord[]> {
+    const { updates } = await NbStore.getDocUpdates({ id, docId });
+    return updates.map(update => ({
+      bin: base64ToUint8Array(update.bin),
+      docId: update.docId,
+      timestamp: new Date(update.timestamp),
+    }));
+  },
+  markUpdatesMerged: async function (
     id: string,
     docId: string,
-    state?: Uint8Array
-  ): Promise<DocDiff | null> {
-    const diff = await NbStore.getDocDiff({
+    updates: Date[]
+  ): Promise<number> {
+    const { count } = await NbStore.markUpdatesMerged({
       id,
       docId,
-      state: state ? await uint8ArrayToBase64(state) : undefined,
+      timestamps: updates.map(t => t.getTime()),
     });
-    return diff
-      ? {
-          docId: diff.docId,
-          missing: base64ToUint8Array(diff.missing),
-          state: base64ToUint8Array(diff.state),
-          timestamp: new Date(diff.timestamp),
-        }
-      : null;
-  },
-  mergeUpdates: async function (updates: Uint8Array[]): Promise<Uint8Array> {
-    const encoded = await Promise.all(
-      updates.map(update => uint8ArrayToBase64(update))
-    );
-    const { bin } = await NbStore.mergeUpdates({ updates: encoded });
-    return base64ToUint8Array(bin);
+    return count;
   },
   deleteDoc: async function (id: string, docId: string): Promise<void> {
     await NbStore.deleteDoc({
@@ -184,36 +190,6 @@ export const NbStoreNativeDBApis: NativeDBApis = {
       createdAt: new Date(b.createdAt),
     }));
   },
-  getPeerWorkspaceState: async (id, peer, rootDocId) => {
-    const { state } = await NbStore.getPeerWorkspaceState({
-      id,
-      peer,
-      rootDocId,
-    });
-    return JSON.parse(state) as PeerWorkspaceState;
-  },
-  invalidatePeerWorkspaceState: (id, peer, rootDocId) =>
-    NbStore.invalidatePeerWorkspaceState({ id, peer, rootDocId }),
-  installPeerWorkspaceState: async (
-    id,
-    peer,
-    rootDocId,
-    cacheToken,
-    docs,
-    clocks
-  ) => {
-    const { installed } = await NbStore.installPeerWorkspaceState({
-      id,
-      peer,
-      rootDocId,
-      cacheToken,
-      docs: JSON.stringify(docs),
-      clocks: JSON.stringify(clocks),
-    });
-    return installed;
-  },
-  confirmPeerDocCreate: (id, peer, docId) =>
-    NbStore.confirmPeerDocCreate({ id, peer, docId }),
   getPeerRemoteClocks: async function (
     id: string,
     peer: string
@@ -382,74 +358,77 @@ export const NbStoreNativeDBApis: NativeDBApis = {
   ): Promise<CrawlResult> {
     return await NbStore.crawlDocData({ id, docId });
   },
-  indexUpsert: async function (
+  ftsAddDocument: async function (
     id: string,
-    table: string,
-    document
+    indexName: string,
+    docId: string,
+    text: string,
+    index: boolean
   ): Promise<void> {
-    await NbStore.indexUpsert({
+    await NbStore.ftsAddDocument({
       id,
-      table,
-      document,
+      indexName,
+      docId,
+      text,
+      index,
     });
   },
-  indexDelete: async function (
+  ftsDeleteDocument: async function (
     id: string,
-    table: string,
+    indexName: string,
     docId: string
   ): Promise<void> {
-    await NbStore.indexDelete({
+    await NbStore.ftsDeleteDocument({
       id,
-      table,
+      indexName,
       docId,
     });
   },
-  indexSearch: async function (id: string, table: string, query, options) {
-    return await NbStore.indexSearch({
-      id,
-      table,
-      query,
-      options,
-    });
-  },
-  indexAggregate: async function (
+  ftsSearch: async function (
     id: string,
-    table: string,
-    query,
-    field: string,
-    limit: number,
-    offset: number,
-    hits
-  ) {
-    return await NbStore.indexAggregate({
+    indexName: string,
+    query: string
+  ): Promise<{ id: string; score: number; terms: Array<string> }[]> {
+    const { results } = await NbStore.ftsSearch({
       id,
-      table,
+      indexName,
       query,
-      field,
-      limit,
-      offset,
-      hits,
     });
+    return results ?? [];
   },
-  indexDeleteByQuery: async function (
+  ftsGetDocument: async function (
     id: string,
-    table: string,
-    query
-  ): Promise<number> {
-    const { deleted } = await NbStore.indexDeleteByQuery({
+    indexName: string,
+    docId: string
+  ): Promise<string | null> {
+    const result = await NbStore.ftsGetDocument({
       id,
-      table,
+      indexName,
+      docId,
+    });
+    return normalizeNativeOptional(result.text);
+  },
+  ftsGetMatches: async function (
+    id: string,
+    indexName: string,
+    docId: string,
+    query: string
+  ): Promise<{ start: number; end: number }[]> {
+    const { matches } = await NbStore.ftsGetMatches({
+      id,
+      indexName,
+      docId,
       query,
     });
-    return deleted;
+    return matches ?? [];
   },
-  indexFlush: async function (id: string): Promise<void> {
-    await NbStore.indexFlush({
+  ftsFlushIndex: async function (id: string): Promise<void> {
+    await NbStore.ftsFlushIndex({
       id,
     });
   },
-  indexVersion: function (): Promise<number> {
-    return NbStore.indexVersion().then(res => res.indexVersion);
+  ftsIndexVersion: function (): Promise<number> {
+    return NbStore.ftsIndexVersion().then(res => res.indexVersion);
   },
   getDocIndexedClock: function (
     id: string,
@@ -470,15 +449,6 @@ export const NbStoreNativeDBApis: NativeDBApis = {
       docId,
       indexedClock: indexedClock.getTime(),
       indexerVersion,
-    });
-  },
-  setDocIndexedClocks: function (id, clocks): Promise<void> {
-    return NbStore.setDocIndexedClocks({
-      id,
-      clocks: clocks.map(clock => ({
-        ...clock,
-        timestamp: clock.timestamp.getTime(),
-      })),
     });
   },
   clearDocIndexedClock: function (id: string, docId: string): Promise<void> {

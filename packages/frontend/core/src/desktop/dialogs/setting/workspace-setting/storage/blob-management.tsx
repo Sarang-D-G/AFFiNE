@@ -2,9 +2,9 @@ import {
   Button,
   Checkbox,
   Loading,
-  notify,
   templateToString,
   useConfirmModal,
+  useDisposable,
 } from '@affine/component';
 import { Pagination } from '@affine/component/setting-components';
 import { BlobManagementService } from '@affine/core/modules/blob-management/services';
@@ -28,24 +28,60 @@ const Empty = () => {
   );
 };
 
-const BlobPreview = ({ blobRecord }: { blobRecord: ListedBlobRecord }) => {
-  const type = blobRecord.mime?.startsWith('text/')
-    ? 'txt'
-    : blobRecord.mime?.split('/')[1] || 'unknown';
-  const icon = templateToString(getAttachmentFileIcon(type));
+const useBlob = (blobRecord: ListedBlobRecord) => {
+  const unusedBlobsEntity = useService(BlobManagementService).unusedBlobs;
+  return useDisposable(
+    (abortSignal?: AbortSignal) =>
+      unusedBlobsEntity.hydrateBlob(blobRecord, abortSignal),
+    [blobRecord]
+  );
+};
 
-  return (
-    <div className={styles.blobPreviewContainer}>
-      <div className={styles.blobPreview}>
+const BlobPreview = ({ blobRecord }: { blobRecord: ListedBlobRecord }) => {
+  const { data, loading, error } = useBlob(blobRecord);
+
+  const element = useMemo(() => {
+    if (loading) return <Loading size={24} />;
+    if (!data?.url || !data.type) return null;
+
+    const { url, type, mime } = data;
+
+    const icon = templateToString(getAttachmentFileIcon(type));
+
+    if (error) {
+      return (
         <div
           className={styles.unknownBlobIcon}
           dangerouslySetInnerHTML={{ __html: icon }}
         />
-      </div>
+      );
+    }
+
+    if (mime?.startsWith('image/')) {
+      return (
+        <img
+          className={styles.blobImagePreview}
+          src={url}
+          alt={blobRecord.key}
+        />
+      );
+    } else {
+      return (
+        <div
+          className={styles.unknownBlobIcon}
+          dangerouslySetInnerHTML={{ __html: icon }}
+        />
+      );
+    }
+  }, [loading, data, error, blobRecord.key]);
+
+  return (
+    <div className={styles.blobPreviewContainer}>
+      <div className={styles.blobPreview}>{element}</div>
       <div className={styles.blobPreviewFooter}>
         <div className={styles.blobPreviewName}>{blobRecord.key}</div>
         <div className={styles.blobPreviewInfo}>
-          {type !== 'unknown' ? `${type} · ` : ''}
+          {data?.type ? `${data.type} · ` : ''}
           {bytes(blobRecord.size)}
         </div>
       </div>
@@ -76,7 +112,6 @@ const BlobCard = ({
 };
 
 const PAGE_SIZE = 9;
-const DELETE_BATCH_SIZE = 5;
 
 export const BlobManagementPanel = () => {
   const t = useI18n();
@@ -90,57 +125,36 @@ export const BlobManagementPanel = () => {
     useState<ListedBlobRecord | null>(null);
 
   const [unusedBlobs, setUnusedBlobs] = useState<ListedBlobRecord[]>([]);
-  const [selectedBlobKeys, setSelectedBlobKeys] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [deleting, setDeleting] = useState(false);
-  // read by the document click listener, which runs before React re-renders
-  const deletingRef = useRef(false);
   const unusedBlobsPage = useMemo(() => {
     return unusedBlobs.slice(skip, skip + PAGE_SIZE);
   }, [unusedBlobs, skip]);
 
   useEffect(() => {
     setUnusedBlobs(originalUnusedBlobs);
-    const availableBlobKeys = new Set(
-      originalUnusedBlobs.map(blob => blob.key)
-    );
-    setSelectedBlobKeys(previous => {
-      return new Set(
-        Array.from(previous).filter(key => availableBlobKeys.has(key))
-      );
-    });
   }, [originalUnusedBlobs]);
 
   useEffect(() => {
     unusedBlobsEntity.revalidate();
   }, [unusedBlobsEntity]);
 
+  const [selectedBlobs, setSelectedBlobs] = useState<ListedBlobRecord[]>([]);
+  const [deleting, setDeleting] = useState(false);
+
   const handleSelectBlob = useCallback((blob: ListedBlobRecord) => {
-    setSelectedBlobKeys(previous => {
-      if (previous.has(blob.key)) {
-        return previous;
+    setSelectedBlobs(prev => {
+      if (prev.includes(blob)) {
+        return prev;
       }
-      const next = new Set(previous);
-      next.add(blob.key);
-      return next;
+      return [...prev, blob];
     });
   }, []);
 
   const handleUnselectBlob = useCallback((blob: ListedBlobRecord) => {
-    setSelectedBlobKeys(previous => {
-      const next = new Set(previous);
-      next.delete(blob.key);
-      return next;
-    });
+    setSelectedBlobs(prev => prev.filter(b => b.key !== blob.key));
   }, []);
 
   const handleBlobClick = useCallback(
     (blob: ListedBlobRecord, event: React.MouseEvent) => {
-      if (deleting) {
-        return;
-      }
-
       const isMetaKey = event.metaKey || event.ctrlKey;
 
       if (event.shiftKey && selectionAnchor) {
@@ -155,29 +169,28 @@ export const BlobManagementPanel = () => {
           const end = Math.max(anchorIndex, currentIndex);
           const blobsToSelect = unusedBlobsPage.slice(start, end + 1);
 
-          setSelectedBlobKeys(previous => {
+          setSelectedBlobs(prev => {
             // If meta/ctrl is also pressed, add to existing selection
-            const next = isMetaKey ? new Set(previous) : new Set<string>();
-            blobsToSelect.forEach(item => next.add(item.key));
-            return next;
+            const baseSelection = isMetaKey ? prev : [];
+            const newSelection = new Set([...baseSelection, ...blobsToSelect]);
+            return Array.from(newSelection);
           });
         }
       } else {
-        if (selectedBlobKeys.has(blob.key)) {
+        if (selectedBlobs.includes(blob)) {
           handleUnselectBlob(blob);
         } else {
           handleSelectBlob(blob);
         }
-        if (selectedBlobKeys.size === 0) {
-          setSelectionAnchor(selectedBlobKeys.has(blob.key) ? null : blob);
+        if (selectedBlobs.length === 0) {
+          setSelectionAnchor(selectedBlobs.includes(blob) ? null : blob);
         }
       }
     },
     [
-      deleting,
       selectionAnchor,
       unusedBlobsPage,
-      selectedBlobKeys,
+      selectedBlobs,
       handleSelectBlob,
       handleUnselectBlob,
     ]
@@ -186,90 +199,39 @@ export const BlobManagementPanel = () => {
   const handleSelectAll = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (deleting) {
-        return;
-      }
-      setSelectedBlobKeys(new Set(unusedBlobs.map(blob => blob.key)));
+      unusedBlobsPage.forEach(blob => handleSelectBlob(blob));
     },
-    [deleting, unusedBlobs]
+    [unusedBlobsPage, handleSelectBlob]
   );
 
-  const showSelectAll = selectedBlobKeys.size < unusedBlobs.length;
+  const showSelectAll = !unusedBlobsPage.every(blob =>
+    selectedBlobs.includes(blob)
+  );
 
   const { openConfirmModal } = useConfirmModal();
 
   const handleDeleteSelectedBlobs = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      const currentSelectedBlobKeys = unusedBlobs
-        .filter(blob => selectedBlobKeys.has(blob.key))
-        .map(blob => blob.key);
+      const currentSelectedBlobs = selectedBlobs;
       openConfirmModal({
-        title: `${t[
-          'com.affine.settings.workspace.storage.unused-blobs.delete.title'
-        ]()} (${currentSelectedBlobKeys.length})`,
+        title:
+          t[
+            'com.affine.settings.workspace.storage.unused-blobs.delete.title'
+          ](),
         children:
           t[
             'com.affine.settings.workspace.storage.unused-blobs.delete.warning'
           ](),
         onConfirm: async () => {
-          deletingRef.current = true;
           setDeleting(true);
           track.$.settingsPanel.workspace.deleteUnusedBlob();
-          const deletedBlobKeys = new Set<string>();
-          const failedBlobKeys = new Set<string>();
-
-          try {
-            const latestUnusedBlobs = await unusedBlobsEntity.getUnusedBlobs();
-            const latestUnusedBlobKeys = new Set(
-              latestUnusedBlobs.map(blob => blob.key)
-            );
-            const blobKeysToDelete = currentSelectedBlobKeys.filter(key =>
-              latestUnusedBlobKeys.has(key)
-            );
-            for (
-              let index = 0;
-              index < blobKeysToDelete.length;
-              index += DELETE_BATCH_SIZE
-            ) {
-              const batch = blobKeysToDelete.slice(
-                index,
-                index + DELETE_BATCH_SIZE
-              );
-              const results = await Promise.allSettled(
-                batch.map(key => unusedBlobsEntity.deleteBlob(key, true))
-              );
-
-              results.forEach((result, resultIndex) => {
-                const key = batch[resultIndex];
-                if (result.status === 'fulfilled') {
-                  deletedBlobKeys.add(key);
-                } else {
-                  failedBlobKeys.add(key);
-                }
-              });
-            }
-
-            setUnusedBlobs(
-              latestUnusedBlobs.filter(blob => !deletedBlobKeys.has(blob.key))
-            );
-            setSelectedBlobKeys(failedBlobKeys);
-          } catch (error) {
-            console.error(error);
-            currentSelectedBlobKeys.forEach(key => failedBlobKeys.add(key));
-          } finally {
-            deletingRef.current = false;
-            setDeleting(false);
+          for (const blob of currentSelectedBlobs) {
+            await unusedBlobsEntity.deleteBlob(blob.key, true);
+            handleUnselectBlob(blob);
+            setUnusedBlobs(prev => prev.filter(b => b.key !== blob.key));
           }
-
-          if (failedBlobKeys.size > 0) {
-            notify.error({
-              title:
-                t[
-                  'com.affine.settings.workspace.storage.unused-blobs.delete.failed'
-                ](),
-            });
-          }
+          setDeleting(false);
         },
         confirmText: t['Delete'](),
         cancelText: t['Cancel'](),
@@ -278,7 +240,7 @@ export const BlobManagementPanel = () => {
         },
       });
     },
-    [selectedBlobKeys, unusedBlobs, openConfirmModal, t, unusedBlobsEntity]
+    [selectedBlobs, openConfirmModal, t, unusedBlobsEntity, handleUnselectBlob]
   );
 
   const blobPreviewGridRef = useRef<HTMLDivElement>(null);
@@ -287,12 +249,8 @@ export const BlobManagementPanel = () => {
     if (blobPreviewGridRef.current) {
       const unselectBlobs = (e: MouseEvent) => {
         const target = e.target as HTMLElement;
-        if (
-          !deletingRef.current &&
-          !blobPreviewGridRef.current?.contains(target)
-        ) {
-          setSelectedBlobKeys(new Set());
-          setSelectionAnchor(null);
+        if (!blobPreviewGridRef.current?.contains(target)) {
+          setSelectedBlobs([]);
         }
       };
       document.addEventListener('click', unselectBlobs);
@@ -303,34 +261,19 @@ export const BlobManagementPanel = () => {
     return;
   }, [unusedBlobs]);
 
-  useEffect(() => {
-    const lastPageNum = Math.max(
-      0,
-      Math.ceil(unusedBlobs.length / PAGE_SIZE) - 1
-    );
-    if (pageNum > lastPageNum) {
-      setPageNum(lastPageNum);
-      setSkip(lastPageNum * PAGE_SIZE);
-    }
-  }, [pageNum, unusedBlobs.length]);
-
   const isEmpty = (unusedBlobs.length === 0 || !unusedBlobs) && !isLoading;
 
   return (
     <>
-      {selectedBlobKeys.size > 0 ? (
+      {selectedBlobs.length > 0 ? (
         <div className={styles.blobManagementControls}>
           <div className={styles.blobManagementName}>
-            {`${selectedBlobKeys.size} ${t['com.affine.settings.workspace.storage.unused-blobs.selected']()}`}
+            {`${selectedBlobs.length} ${t['com.affine.settings.workspace.storage.unused-blobs.selected']()}`}
           </div>
           <div className={styles.spacer} />
           {showSelectAll && (
-            <Button
-              onClick={handleSelectAll}
-              variant="primary"
-              disabled={deleting}
-            >
-              {`${t['com.affine.keyboardShortcuts.selectAll']()} (${unusedBlobs.length})`}
+            <Button onClick={handleSelectAll} variant="primary">
+              {t['com.affine.keyboardShortcuts.selectAll']()}
             </Button>
           )}
           <Button
@@ -359,7 +302,7 @@ export const BlobManagementPanel = () => {
             <>
               <div className={styles.blobPreviewGrid} ref={blobPreviewGridRef}>
                 {unusedBlobsPage.map(blob => {
-                  const selected = selectedBlobKeys.has(blob.key);
+                  const selected = selectedBlobs.includes(blob);
                   return (
                     <BlobCard
                       key={blob.key}

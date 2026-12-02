@@ -7,7 +7,6 @@ import { TableViewRowSelection } from './selection';
 
 export interface TableCell {
   rowId: string;
-  isEditing$: ReadonlySignal<boolean>;
   setTagDraft?(value: string): void;
 }
 
@@ -32,21 +31,14 @@ export interface StartEditOptions<T extends TableCell> {
     columnIndex: number
   ) => T | undefined;
   updateSelection: (sel: TableViewSelectionWithType) => void;
-  lockRows: (lock: boolean) => void;
   getColumn: ColumnAccessor<T>;
 }
 
 export function handleCharStartEdit<T extends TableCell>(
   options: StartEditOptions<T>
 ): boolean {
-  const {
-    event,
-    selection,
-    getCellContainer,
-    updateSelection,
-    lockRows,
-    getColumn,
-  } = options;
+  const { event, selection, getCellContainer, updateSelection, getColumn } =
+    options;
 
   const target = event.target as HTMLElement | null;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
@@ -69,20 +61,14 @@ export function handleCharStartEdit<T extends TableCell>(
     );
     if (cell) {
       const column = getColumn(cell);
-      if (
-        column &&
-        TAG_COLUMN_TYPES.has(column.type$.value) &&
-        cell.setTagDraft
-      ) {
-        cell.setTagDraft(event.key);
-        updateSelection({ ...selection, isEditing: true });
-      } else {
-        updateSelection({ ...selection, isEditing: true });
-        // Row order must be frozen before the first write, or a sorted view
-        // moves the row out from under the editor.
-        lockRows(cell.isEditing$.value);
-        column?.valueSetFromString(cell.rowId, event.key);
+      if (column) {
+        if (TAG_COLUMN_TYPES.has(column.type$.value) && cell.setTagDraft) {
+          cell.setTagDraft(event.key);
+        } else {
+          column.valueSetFromString(cell.rowId, event.key);
+        }
       }
+      updateSelection({ ...selection, isEditing: true });
       event.preventDefault();
       return true;
     }

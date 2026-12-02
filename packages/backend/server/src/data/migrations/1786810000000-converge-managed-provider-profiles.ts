@@ -1,8 +1,6 @@
 import serverNativeModule from '@affine/server-native';
 import { type Prisma, PrismaClient } from '@prisma/client';
 
-import { disableIncompleteManagedProfiles } from './utils/managed-profiles';
-
 const PROFILE_KEY = 'copilot.providers.profiles';
 const PROVIDERS = [
   'openai',
@@ -15,16 +13,6 @@ const PROVIDERS = [
 ] as const;
 
 const PROVIDER_IDS = PROVIDERS.map(provider => `copilot.providers.${provider}`);
-// Keep legacy model declarations until 0.27.4 readers leave the shared database.
-const PROVIDER_MODELS: Record<(typeof PROVIDERS)[number], string[]> = {
-  openai: ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-image-1', 'gpt-4o-mini'],
-  cloudflareWorkersAi: ['@cf/baai/bge-reranker-base'],
-  fal: ['lora/image-to-image', 'workflowutils/teed'],
-  gemini: ['gemini-3.7-flash', 'gemini-embedding-001'],
-  geminiVertex: ['gemini-3.7-flash'],
-  anthropic: ['claude-sonnet-4-6'],
-  anthropicVertex: ['claude-sonnet-4-6'],
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -63,51 +51,35 @@ export class ConvergeManagedProviderProfiles1786810000000 {
       const byId = new Map(rows.map(row => [row.id, row]));
       const profileRow = byId.get(PROFILE_KEY);
       const profiles = readProfiles(profileRow?.value);
-      let converged = false;
+      const profileIds = new Set(
+        profiles.flatMap(profile =>
+          isRecord(profile) && typeof profile.id === 'string'
+            ? [profile.id]
+            : []
+        )
+      );
 
       for (const [index, provider] of PROVIDERS.entries()) {
         const legacy = byId.get(`copilot.providers.${provider}`);
-        if (legacy && !isRecord(legacy.value)) {
+        if (!legacy) {
+          continue;
+        }
+        if (!isRecord(legacy.value)) {
           throw new Error(`copilot.providers.${provider} must be an object`);
         }
         const id = `${provider}-default`;
-        const profileIndex = profiles.findIndex(
-          profile => isRecord(profile) && profile.id === id
-        );
-        const existing =
-          profileIndex === -1 ? undefined : profiles[profileIndex];
-        if (!legacy && !existing) continue;
-        converged = true;
-
-        const configuredModels =
-          isRecord(existing) &&
-          Array.isArray(existing.models) &&
-          existing.models.length > 0
-            ? existing.models
-            : PROVIDER_MODELS[provider];
-        const profile: Prisma.JsonObject = {
-          ...(legacy
-            ? {
-                id,
-                type: provider,
-                priority: PROVIDERS.length - index,
-                config: legacy.value,
-              }
-            : {}),
-          ...(isRecord(existing) ? existing : {}),
-          id,
-          type: provider,
-          models: configuredModels,
-        };
-        if (profileIndex === -1) {
-          profiles.push(profile);
-        } else {
-          profiles[profileIndex] = profile;
+        if (!profileIds.has(id)) {
+          profiles.push({
+            id,
+            type: provider,
+            priority: PROVIDERS.length - index,
+            config: legacy.value,
+          });
+          profileIds.add(id);
         }
       }
 
-      if (converged) {
-        disableIncompleteManagedProfiles(profiles);
+      if (PROVIDER_IDS.some(id => byId.has(id))) {
         validateProfiles(profiles);
         await tx.appConfig.upsert({
           where: { id: PROFILE_KEY },

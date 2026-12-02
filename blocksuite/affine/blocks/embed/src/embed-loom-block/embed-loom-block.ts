@@ -100,11 +100,7 @@ export class EmbedLoomBlockComponent extends EmbedBlockComponent<
     const descriptionText = loading ? '' : description;
     const bannerImage =
       !loading && image
-        ? html`<img
-            src=${imageProxyService.buildUrl(image)}
-            alt="banner"
-            crossorigin="anonymous"
-          />`
+        ? html`<img src=${imageProxyService.buildUrl(image)} alt="banner" />`
         : EmbedCardBannerIcon;
 
     return this.renderEmbed(

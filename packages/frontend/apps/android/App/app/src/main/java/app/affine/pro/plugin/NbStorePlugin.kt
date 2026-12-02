@@ -7,11 +7,10 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import timber.log.Timber
-import uniffi.affine_mobile_native.DocIndexedClock
-import uniffi.affine_mobile_native.IndexHit
+import uniffi.affine_mobile_native.DocRecord
 import uniffi.affine_mobile_native.SetBlob
-import uniffi.affine_mobile_native.UniffiException
 import uniffi.affine_mobile_native.newDocStoragePool
 
 private const val ANDROID_INDEXER_VERSION_OFFSET = 1u
@@ -97,8 +96,7 @@ class NbStorePlugin : Plugin() {
         val timestamp = docStoragePool.pushUpdate(
           universalId = id,
           docId = docId,
-          update = data,
-          createForPeer = call.getString("createForPeer")
+          update = data
         )
         call.resolve(JSObject().put("timestamp", timestamp))
       } catch (e: Exception) {
@@ -108,12 +106,12 @@ class NbStorePlugin : Plugin() {
   }
 
   @PluginMethod
-  fun getDoc(call: PluginCall) {
+  fun getDocSnapshot(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
         val docId = call.getStringEnsure("docId")
-        val record = docStoragePool.getDoc(universalId = id, docId = docId)
+        val record = docStoragePool.getDocSnapshot(universalId = id, docId = docId)
         record?.let {
           call.resolve(
             JSObject()
@@ -123,56 +121,65 @@ class NbStorePlugin : Plugin() {
           )
         } ?: call.resolve()
       } catch (e: Exception) {
-        if (e is UniffiException.Err && e.v1 == "invalid_binary") {
-          call.reject("invalid_binary", null, e)
-        } else {
-          call.reject("Failed to get doc, ${e.message}", null, e)
-        }
+        call.reject("Failed to get doc snapshot, ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun getDocDiff(call: PluginCall) {
+  fun setDocSnapshot(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
         val docId = call.getStringEnsure("docId")
-        val state = call.getString("state")
-        val diff = docStoragePool.getDocDiff(universalId = id, docId = docId, state = state)
-        diff?.let {
-          call.resolve(
-            JSObject()
-              .put("docId", it.docId)
-              .put("missing", it.missing)
-              .put("state", it.state)
-              .put("timestamp", it.timestamp)
-          )
-        } ?: call.resolve()
+        val bin = call.getStringEnsure("bin")
+        val timestamp = call.getLongEnsure("timestamp")
+        val success = docStoragePool.setDocSnapshot(
+          universalId = id,
+          snapshot = DocRecord(docId, bin, timestamp)
+        )
+        call.resolve(JSObject().put("success", success))
       } catch (e: Exception) {
-        if (e is UniffiException.Err && e.v1 == "invalid_binary") {
-          call.reject("invalid_binary", null, e)
-        } else {
-          call.reject("Failed to get doc diff, ${e.message}", null, e)
-        }
+        call.reject("Failed to set doc snapshot, ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun mergeUpdates(call: PluginCall) {
+  fun getDocUpdates(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
-        val values = call.getArray("updates") ?: throw IllegalArgumentException("updates is required")
-        val updates = (0 until values.length()).map { index -> values.getString(index) }
-        val merged = docStoragePool.mergeUpdates(updates = updates)
-        call.resolve(JSObject().put("bin", merged))
+        val id = call.getStringEnsure("id")
+        val docId = call.getStringEnsure("docId")
+        val updates = docStoragePool.getDocUpdates(universalId = id, docId = docId)
+        val mapped = JSArray(updates.map {
+          JSObject()
+            .put("docId", it.docId)
+            .put("timestamp", it.timestamp)
+            .put("bin", it.bin)
+        })
+        call.resolve(JSObject().put("updates", mapped))
       } catch (e: Exception) {
-        if (e is UniffiException.Err && e.v1 == "invalid_binary") {
-          call.reject("invalid_binary", null, e)
-        } else {
-          call.reject("Failed to merge updates, ${e.message}", null, e)
-        }
+        call.reject("Failed to get doc updates, ${e.message}", null, e)
+      }
+    }
+  }
+
+  @PluginMethod
+  fun markUpdatesMerged(call: PluginCall) {
+    launch(Dispatchers.IO) {
+      try {
+        val id = call.getStringEnsure("id")
+        val docId = call.getStringEnsure("docId")
+        val times = call.getListEnsure<Long>("timestamps")
+        val count = docStoragePool.markUpdatesMerged(
+          universalId = id,
+          docId = docId,
+          updates = times
+        )
+        call.resolve(JSObject().put("count", count))
+      } catch (e: Exception) {
+        call.reject("Failed to mark updates merged, ${e.message}", null, e)
       }
     }
   }
@@ -316,54 +323,6 @@ class NbStorePlugin : Plugin() {
         call.resolve(JSObject().put("blobs", mapped))
       } catch (e: Exception) {
         call.reject("Failed to list blobs: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun getPeerWorkspaceState(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val value = docStoragePool.getPeerWorkspaceState(universalId = call.getStringEnsure("id"), peer = call.getStringEnsure("peer"), rootDocId = call.getStringEnsure("rootDocId"))
-        call.resolve(JSObject().put("state", value))
-      } catch (e: Exception) {
-        call.reject("Failed to getPeerWorkspaceState, ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun invalidatePeerWorkspaceState(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        docStoragePool.invalidatePeerWorkspaceState(universalId = call.getStringEnsure("id"), peer = call.getStringEnsure("peer"), rootDocId = call.getStringEnsure("rootDocId"))
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to invalidatePeerWorkspaceState, ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun installPeerWorkspaceState(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val value = docStoragePool.installPeerWorkspaceState(universalId = call.getStringEnsure("id"), peer = call.getStringEnsure("peer"), rootDocId = call.getStringEnsure("rootDocId"), cacheToken = call.getLongEnsure("cacheToken"), docs = call.getStringEnsure("docs"), clocks = call.getStringEnsure("clocks"))
-        call.resolve(JSObject().put("installed", value))
-      } catch (e: Exception) {
-        call.reject("Failed to installPeerWorkspaceState, ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun confirmPeerDocCreate(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        docStoragePool.confirmPeerDocCreate(universalId = call.getStringEnsure("id"), peer = call.getStringEnsure("peer"), docId = call.getStringEnsure("docId"))
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to confirmPeerDocCreate, ${e.message}", null, e)
       }
     }
   }
@@ -664,209 +623,119 @@ class NbStorePlugin : Plugin() {
   }
 
   @PluginMethod
-  fun getDocIndexedClock(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val clock = docStoragePool.getDocIndexedClock(
-          call.getStringEnsure("id"),
-          call.getStringEnsure("docId")
-        )
-        call.resolve(clock?.let(::indexedClockJson))
-      } catch (e: Exception) {
-        call.reject("Failed to get indexed clock: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun setDocIndexedClock(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val clock = DocIndexedClock(
-          call.getStringEnsure("docId"),
-          call.getLong("indexedClock") ?: throw IllegalArgumentException("indexedClock is required"),
-          call.getLong("indexerVersion") ?: throw IllegalArgumentException("indexerVersion is required")
-        )
-        docStoragePool.setDocIndexedClock(call.getStringEnsure("id"), clock)
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to set indexed clock: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun setDocIndexedClocks(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val values = call.getArray("clocks") ?: throw IllegalArgumentException("clocks is required")
-        val clocks = (0 until values.length()).map { index ->
-          val value = values.getJSONObject(index)
-          DocIndexedClock(
-            value.getString("docId"),
-            value.getLong("timestamp"),
-            value.getLong("indexerVersion")
-          )
-        }
-        docStoragePool.setDocIndexedClocks(call.getStringEnsure("id"), clocks)
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to commit indexed clocks: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun clearDocIndexedClock(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        docStoragePool.clearDocIndexedClock(call.getStringEnsure("id"), call.getStringEnsure("docId"))
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to clear indexed clock: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun indexUpsert(call: PluginCall) {
+  fun ftsAddDocument(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
-        val table = call.getStringEnsure("table")
-        val document = call.getObject("document")
-          ?: throw IllegalArgumentException("document is required")
-        docStoragePool.indexUpsert(id, table, document.toString())
-        call.resolve()
-      } catch (e: Exception) {
-        call.reject("Failed to upsert index document: ${e.message}", null, e)
-      }
-    }
-  }
-
-  @PluginMethod
-  fun indexDelete(call: PluginCall) {
-    launch(Dispatchers.IO) {
-      try {
-        val id = call.getStringEnsure("id")
-        val table = call.getStringEnsure("table")
+        val indexName = call.getStringEnsure("indexName")
         val docId = call.getStringEnsure("docId")
-        docStoragePool.indexDelete(id, table, docId)
+        val text = call.getStringEnsure("text")
+        val index = call.getBoolean("index")
+          ?: throw IllegalArgumentException("index is required")
+        docStoragePool.ftsAddDocument(id, indexName, docId, text, index)
         call.resolve()
       } catch (e: Exception) {
-        call.reject("Failed to delete index document: ${e.message}", null, e)
+        call.reject("Failed to add document to fts: ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun indexSearch(call: PluginCall) {
+  fun ftsDeleteDocument(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
-        val table = call.getStringEnsure("table")
-        val query = call.getObject("query") ?: throw IllegalArgumentException("query is required")
-        val options = call.getObject("options") ?: throw IllegalArgumentException("options is required")
-        val result = docStoragePool.indexSearch(id, table, query.toString(), options.toString())
-        call.resolve(
-          JSObject()
-            .put("total", result.total.toInt())
-            .put("hits", JSArray(result.hits.map(::indexHitJson)))
-        )
+        val indexName = call.getStringEnsure("indexName")
+        val docId = call.getStringEnsure("docId")
+        docStoragePool.ftsDeleteDocument(id, indexName, docId)
+        call.resolve()
       } catch (e: Exception) {
-        call.reject("Failed to search index: ${e.message}", null, e)
+        call.reject("Failed to delete document from fts: ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun indexAggregate(call: PluginCall) {
+  fun ftsSearch(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
-        val table = call.getStringEnsure("table")
-        val query = call.getObject("query") ?: throw IllegalArgumentException("query is required")
-        val hits = call.getObject("hits")?.toString()
-        val result = docStoragePool.indexAggregate(
-          id,
-          table,
-          query.toString(),
-          call.getStringEnsure("field"),
-          call.getIntEnsure("limit").toUInt(),
-          call.getIntEnsure("offset").toUInt(),
-          hits
-        )
-        val buckets = result.buckets.map {
+        val indexName = call.getStringEnsure("indexName")
+        val query = call.getStringEnsure("query")
+        val results = docStoragePool.ftsSearch(id, indexName, query)
+        val mapped = results.map {
           JSObject()
-            .put("key", it.key)
-            .put("count", it.count.toInt())
+            .put("id", it.id)
             .put("score", it.score)
-            .put("hits", JSArray(it.hits.map(::indexHitJson)))
+            .put("terms", JSArray(it.terms))
         }
-        call.resolve(JSObject().put("total", result.total.toInt()).put("buckets", JSArray(buckets)))
+        call.resolve(
+          JSObject().put("results", JSArray(mapped))
+        )
       } catch (e: Exception) {
-        call.reject("Failed to aggregate index: ${e.message}", null, e)
+        call.reject("Failed to search fts: ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun indexDeleteByQuery(call: PluginCall) {
+  fun ftsGetDocument(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
         val id = call.getStringEnsure("id")
-        val table = call.getStringEnsure("table")
-        val query = call.getObject("query") ?: throw IllegalArgumentException("query is required")
-        val deleted = docStoragePool.indexDeleteByQuery(id, table, query.toString())
-        call.resolve(JSObject().put("deleted", deleted.toInt()))
+        val indexName = call.getStringEnsure("indexName")
+        val docId = call.getStringEnsure("docId")
+        val text = docStoragePool.ftsGetDocument(id, indexName, docId)
+        call.resolve(JSObject().put("text", text ?: JSONObject.NULL))
       } catch (e: Exception) {
-        call.reject("Failed to delete index documents: ${e.message}", null, e)
+        call.reject("Failed to get fts document: ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun indexFlush(call: PluginCall) {
+  fun ftsGetMatches(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
-        docStoragePool.indexFlush(call.getStringEnsure("id"))
+        val id = call.getStringEnsure("id")
+        val indexName = call.getStringEnsure("indexName")
+        val docId = call.getStringEnsure("docId")
+        val query = call.getStringEnsure("query")
+        val matches = docStoragePool.ftsGetMatches(id, indexName, docId, query)
+        val mapped = matches.map {
+          JSObject()
+            .put("start", it.start.toInt())
+            .put("end", it.end.toInt())
+        }
+        call.resolve(JSObject().put("matches", JSArray(mapped)))
+      } catch (e: Exception) {
+        call.reject("Failed to get fts matches: ${e.message}", null, e)
+      }
+    }
+  }
+
+  @PluginMethod
+  fun ftsFlushIndex(call: PluginCall) {
+    launch(Dispatchers.IO) {
+      try {
+        val id = call.getStringEnsure("id")
+        docStoragePool.ftsFlushIndex(id)
         call.resolve()
       } catch (e: Exception) {
-        call.reject("Failed to flush index: ${e.message}", null, e)
+        call.reject("Failed to flush fts index: ${e.message}", null, e)
       }
     }
   }
 
   @PluginMethod
-  fun indexVersion(call: PluginCall) {
+  fun ftsIndexVersion(call: PluginCall) {
     launch(Dispatchers.IO) {
       try {
-        val version = docStoragePool.indexVersion() + ANDROID_INDEXER_VERSION_OFFSET
+        val version = docStoragePool.ftsIndexVersion() + ANDROID_INDEXER_VERSION_OFFSET
         call.resolve(JSObject().put("indexVersion", version))
       } catch (e: Exception) {
-        call.reject("Failed to get index version: ${e.message}", null, e)
+        call.reject("Failed to get fts index version: ${e.message}", null, e)
       }
     }
   }
 }
-
-private fun indexHitJson(hit: IndexHit): JSObject {
-  val fields = hit.fields.map { JSObject().put("field", it.field).put("values", JSArray(it.values)) }
-  val highlights = hit.highlights.map { highlight ->
-    val values = highlight.values.map { value ->
-      val spans = value.spans.map { JSObject().put("start", it.start.toInt()).put("end", it.end.toInt()) }
-      JSObject().put("valueIndex", value.valueIndex.toInt()).put("spans", JSArray(spans))
-    }
-    JSObject().put("field", highlight.field).put("values", JSArray(values))
-  }
-  return JSObject()
-    .put("id", hit.id)
-    .put("score", hit.score)
-    .put("fields", JSArray(fields))
-    .put("highlights", JSArray(highlights))
-}
-
-private fun indexedClockJson(clock: DocIndexedClock): JSObject = JSObject()
-  .put("docId", clock.docId)
-  .put("timestamp", clock.timestamp)
-  .put("indexerVersion", clock.indexerVersion)

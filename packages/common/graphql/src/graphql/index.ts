@@ -230,39 +230,6 @@ export const adminMailDeliveriesQuery = {
 }`,
 };
 
-export const adminPaymentReconciliationQuery = {
-  id: 'adminPaymentReconciliationQuery' as const,
-  op: 'adminPaymentReconciliation',
-  query: `query adminPaymentReconciliation($input: AdminPaymentLookupInput!) {
-  adminPaymentReconciliation(input: $input) {
-    userId
-    planFamily
-    conflicted
-    boundProviderNamespace
-    boundSourceIdentity
-    sources {
-      id
-      provider
-      providerNamespace
-      sourceIdentity
-      externalCustomerId
-      externalSubscriptionId
-      externalRef
-      status
-    }
-    attempts {
-      id
-      provider
-      providerNamespace
-      status
-      productId
-      transactionId
-      sessionId
-    }
-  }
-}`,
-};
-
 export const adminServerConfigQuery = {
   id: 'adminServerConfigQuery' as const,
   op: 'adminServerConfig',
@@ -430,7 +397,6 @@ export const appConfigQuery = {
   op: 'appConfig',
   query: `query appConfig {
   appConfig
-  appConfigMetadata
 }`,
 };
 
@@ -546,25 +512,6 @@ export const listUsersQuery = {
 }`,
 };
 
-export const reconcileAdminPaymentMutation = {
-  id: 'reconcileAdminPaymentMutation' as const,
-  op: 'reconcileAdminPayment',
-  query: `mutation reconcileAdminPayment($input: ReconcileAdminPaymentInput!) {
-  reconcileAdminPayment(input: $input) {
-    requestId
-    status
-    reason
-    userId
-    planFamily
-    conflicted
-    boundProviderNamespace
-    boundSourceIdentity
-    attemptId
-    attemptStatus
-  }
-}`,
-};
-
 export const rotateAuthSigningKeyMutation = {
   id: 'rotateAuthSigningKeyMutation' as const,
   op: 'rotateAuthSigningKey',
@@ -633,18 +580,6 @@ export const validateConfigQuery = {
 }`,
 };
 
-export const appStorePurchaseMutation = {
-  id: 'appStorePurchaseMutation' as const,
-  op: 'appStorePurchase',
-  query: `mutation appStorePurchase($input: AppStorePurchaseInput!) {
-  appStorePurchase(input: $input) {
-    status
-    attemptId
-    provider
-  }
-}`,
-};
-
 export const deleteBlobMutation = {
   id: 'deleteBlobMutation' as const,
   op: 'deleteBlob',
@@ -656,9 +591,9 @@ export const deleteBlobMutation = {
 export const listBlobsQuery = {
   id: 'listBlobsQuery' as const,
   op: 'listBlobs',
-  query: `query listBlobs($workspaceId: String!, $first: Int!, $after: String) {
+  query: `query listBlobs($workspaceId: String!) {
   workspace(id: $workspaceId) {
-    blobs(first: $first, after: $after) {
+    blobs {
       key
       size
       mime
@@ -951,14 +886,6 @@ export const changePasswordMutation = {
   op: 'changePassword',
   query: `mutation changePassword($token: String!, $userId: String!, $newPassword: String!) {
   changePassword(token: $token, userId: $userId, newPassword: $newPassword)
-}`,
-};
-
-export const checkoutAttemptQuery = {
-  id: 'checkoutAttemptQuery' as const,
-  op: 'checkoutAttempt',
-  query: `query checkoutAttempt($plan: SubscriptionPlan!) {
-  checkoutAttempt(plan: $plan)
 }`,
 };
 
@@ -1720,8 +1647,6 @@ export const getDocRolePermissionsQuery = {
     doc(docId: $docId) {
       permissions {
         Doc_Copy
-        Doc_Analytics_Read
-        Doc_Analytics_Viewers_Read
         Doc_Delete
         Doc_Duplicate
         Doc_Properties_Read
@@ -1735,22 +1660,12 @@ export const getDocRolePermissionsQuery = {
         Doc_Users_Manage
         Doc_Users_Read
         Doc_Comments_Create
-        Doc_Comments_Moderate
+        Doc_Comments_Delete
         Doc_Comments_Read
-        Doc_History_Read
-        Doc_Preview
-        Doc_Unpublish
+        Doc_Comments_Resolve
       }
     }
   }
-}`,
-};
-
-export const expireCheckoutMutation = {
-  id: 'expireCheckoutMutation' as const,
-  op: 'expireCheckout',
-  query: `mutation expireCheckout($plan: SubscriptionPlan!, $attemptId: String!) {
-  expireCheckout(plan: $plan, attemptId: $attemptId)
 }`,
 };
 
@@ -2699,38 +2614,16 @@ export const subscriptionQuery = {
   query: `query subscription {
   currentUser {
     id
-    subscriptionBilling {
-      subscriptions {
-        id
-        status
-        plan
-        recurring
-        start
-        end
-        nextBillAt
-        canceledAt
-        variant
-        provider
-        iapStore
-      }
-      conflicts {
-        plan
-        sources {
-          id
-          provider
-          iapStore
-          recurring
-        }
-      }
-      manageable {
-        plan
-        sources {
-          id
-          provider
-          iapStore
-          recurring
-        }
-      }
+    subscriptions {
+      id
+      status
+      plan
+      recurring
+      start
+      end
+      nextBillAt
+      canceledAt
+      variant
     }
   }
 }`,
@@ -3138,8 +3031,9 @@ export const getWorkspaceRolePermissionsQuery = {
   workspaceRolePermissions(id: $id) {
     permissions {
       Workspace_Administrators_Manage
-      Workspace_Blobs_Manage
-      Workspace_Blobs_Upload
+      Workspace_Blobs_List
+      Workspace_Blobs_Read
+      Workspace_Blobs_Write
       Workspace_Copilot
       Workspace_CreateDoc
       Workspace_Delete

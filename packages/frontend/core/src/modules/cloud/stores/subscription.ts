@@ -4,9 +4,7 @@ import type {
 } from '@affine/graphql';
 import {
   cancelSubscriptionMutation,
-  checkoutAttemptQuery,
   createCheckoutSessionMutation,
-  expireCheckoutMutation,
   getWorkspaceSubscriptionQuery,
   pricesQuery,
   resumeSubscriptionMutation,
@@ -18,12 +16,10 @@ import { Store } from '@toeverything/infra';
 
 import type { GlobalCache } from '../../storage';
 import type { UrlService } from '../../url';
-import type { SubscriptionBilling } from '../entities/subscription';
-import type { SubscriptionType } from '../entities/workspace-subscription';
+import type { SubscriptionType } from '../entities/subscription';
 import type { GraphQLService } from '../services/graphql';
 import type { ServerService } from '../services/server';
 const SUBSCRIPTION_CACHE_KEY = 'subscription:';
-const SUBSCRIPTION_BILLING_CACHE_KEY = 'subscription-billing:v1:';
 
 const getDefaultSubscriptionSuccessCallbackLink = (
   baseUrl: string,
@@ -54,7 +50,7 @@ export class SubscriptionStore extends Store {
     super();
   }
 
-  async fetchSubscriptionBilling(abortSignal?: AbortSignal) {
+  async fetchSubscriptions(abortSignal?: AbortSignal) {
     const data = await this.gqlService.gql({
       query: subscriptionQuery,
       context: {
@@ -62,12 +58,14 @@ export class SubscriptionStore extends Store {
       },
     });
 
-    return data.currentUser
-      ? {
-          userId: data.currentUser.id,
-          billing: data.currentUser.subscriptionBilling,
-        }
-      : null;
+    if (!data.currentUser) {
+      throw new Error('No logged in');
+    }
+
+    return {
+      userId: data.currentUser?.id,
+      subscriptions: data.currentUser?.subscriptions,
+    };
   }
 
   async fetchWorkspaceSubscriptions(
@@ -138,21 +136,14 @@ export class SubscriptionStore extends Store {
     return data.cancelSubscription;
   }
 
-  getCachedSubscriptionBilling(userId: string) {
-    return this.globalCache.get<SubscriptionBilling>(
-      this.billingCacheKey(userId)
+  getCachedSubscriptions(userId: string) {
+    return this.globalCache.get<SubscriptionType[]>(
+      SUBSCRIPTION_CACHE_KEY + userId
     );
   }
 
-  setCachedSubscriptionBilling(userId: string, billing: SubscriptionBilling) {
-    return this.globalCache.set(this.billingCacheKey(userId), billing);
-  }
-
-  private billingCacheKey(userId: string) {
-    return (
-      SUBSCRIPTION_BILLING_CACHE_KEY +
-      JSON.stringify([this.serverService.server.id, userId])
-    );
+  setCachedSubscriptions(userId: string, subscriptions: SubscriptionType[]) {
+    return this.globalCache.set(SUBSCRIPTION_CACHE_KEY + userId, subscriptions);
   }
 
   getCachedWorkspaceSubscription(workspaceId: string) {
@@ -209,22 +200,6 @@ export class SubscriptionStore extends Store {
       },
     });
     return data.createCheckoutSession;
-  }
-
-  async checkoutAttempt(plan: SubscriptionPlan) {
-    const data = await this.gqlService.gql({
-      query: checkoutAttemptQuery,
-      variables: { plan },
-    });
-    return data.checkoutAttempt;
-  }
-
-  async expireCheckout(plan: SubscriptionPlan, attemptId: string) {
-    const data = await this.gqlService.gql({
-      query: expireCheckoutMutation,
-      variables: { plan, attemptId },
-    });
-    return data.expireCheckout;
   }
 
   async fetchSubscriptionPrices(abortSignal?: AbortSignal) {

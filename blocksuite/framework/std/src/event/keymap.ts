@@ -3,7 +3,6 @@ import { BlockSuiteError, ErrorCode } from '@blocksuite/global/exceptions';
 import { base, keyName } from 'w3c-keyname';
 
 import type { UIEventHandler } from './base.js';
-import { KeyboardEventState } from './state/index.js';
 
 function normalizeKeyName(name: string) {
   const parts = name.split(/-(?!$)/);
@@ -121,62 +120,20 @@ export function bindKeymap(
 // the information about what key is pressed. See
 // https://stackoverflow.com/a/68188679
 // https://stackoverflow.com/a/66724830
-const androidInputTypeBindings: Record<string, string> = {
-  deleteContentBackward: 'Backspace',
-  deleteContentForward: 'Delete',
-  insertParagraph: 'Enter',
-};
-
-// Native formatting controls, such as the iOS selection menu, send these
-// input types without any keyboard event.
-export const formatInputTypeBindings: Record<string, string> = {
-  formatBold: 'Mod-b',
-  formatItalic: 'Mod-i',
-  formatUnderline: 'Mod-u',
-};
-
-// Runs the binding that `inputTypeBindings` maps the input type of a
-// `beforeinput` event to, as if its key had been pressed.
-export function bindInputTypeKeymap(
-  bindings: Record<string, UIEventHandler>,
-  inputTypeBindings: Record<string, string>
+export function androidBindKeymapPatch(
+  bindings: Record<string, UIEventHandler>
 ): UIEventHandler {
-  const map = normalize(bindings);
   return ctx => {
     const event = ctx.get('defaultState').event;
     if (!(event instanceof InputEvent)) return;
 
-    const bindingName = inputTypeBindings[event.inputType];
-    const binding = bindingName && map[normalizeKeyName(bindingName)];
-    if (!binding) return false;
-
-    if (!ctx.has('keyboardState')) {
-      const keyboardEvent = new KeyboardEvent('keydown', {
-        key: bindingName.split('-').at(-1),
-        cancelable: true,
-      });
-      Object.defineProperty(keyboardEvent, 'isComposing', {
-        configurable: true,
-        value: event.isComposing,
-      });
-      ctx.add(
-        new KeyboardEventState({
-          event: keyboardEvent,
-          composing: event.isComposing,
-        })
-      );
+    if (
+      event.inputType === 'deleteContentBackward' &&
+      'Backspace' in bindings
+    ) {
+      return bindings['Backspace'](ctx);
     }
 
-    const handled = binding(ctx);
-    if (handled || ctx.get('keyboardState').raw.defaultPrevented) {
-      event.preventDefault();
-    }
-    return handled;
+    return false;
   };
-}
-
-export function androidBindKeymapPatch(
-  bindings: Record<string, UIEventHandler>
-): UIEventHandler {
-  return bindInputTypeKeymap(bindings, androidInputTypeBindings);
 }

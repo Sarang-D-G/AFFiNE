@@ -1,50 +1,19 @@
-import { randomUUID } from 'node:crypto';
-
 import { Injectable } from '@nestjs/common';
 
-import { OnEvent } from '../../base';
-import { BackendRuntimeProvider } from '../../core/backend-runtime';
+import { EventBus, OnEvent } from '../../base';
+import { WorkspacePolicyService } from '../../core/permission';
+import { QuotaStateService } from '../../core/quota/state';
 import { WorkspaceService } from '../../core/workspaces';
-import { Models } from '../../models';
+import { SubscriptionPlan } from './types';
 
 @Injectable()
 export class PaymentEventHandlers {
   constructor(
     private readonly workspace: WorkspaceService,
-    private readonly runtime: BackendRuntimeProvider,
-    private readonly models: Models
+    private readonly policy: WorkspacePolicyService,
+    private readonly quotaState: QuotaStateService,
+    private readonly event: EventBus
   ) {}
-
-  @OnEvent('user.preDelete')
-  async prepareSubscriptionCancellation({ id }: Events['user.preDelete']) {
-    if (!this.runtime.stripeEnabled()) {
-      return;
-    }
-    await this.runtime.executePaymentCommandV1({
-      action: 'prepare_user_deletion',
-      userId: id,
-    });
-  }
-
-  @OnEvent('workspace.members.updated')
-  async updateTeamSubscriptionQuantity({
-    workspaceId,
-  }: Events['workspace.members.updated']) {
-    if (!this.runtime.stripeEnabled()) {
-      return;
-    }
-    const quantity = await this.models.workspaceUser.chargedCount(workspaceId);
-    const owner = await this.models.workspaceUser.getOwner(workspaceId);
-    await this.runtime.executePaymentCommandV1({
-      action: 'update_quantity',
-      actorUserId: owner.id,
-      targetType: 'workspace',
-      targetId: workspaceId,
-      plan: 'team',
-      quantity,
-      intentId: randomUUID(),
-    });
-  }
 
   @OnEvent('workspace.subscription.activated')
   async onWorkspaceSubscriptionUpdated({
@@ -64,5 +33,70 @@ export class PaymentEventHandlers {
       default:
         break;
     }
+  }
+
+  @OnEvent('workspace.subscription.canceled')
+  async onWorkspaceSubscriptionCanceled({
+    workspaceId,
+    plan,
+  }: Events['workspace.subscription.canceled']) {
+    switch (plan) {
+      case SubscriptionPlan.Team:
+        await this.policy.handleTeamPlanCanceled(workspaceId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  @OnEvent('user.subscription.activated')
+  async onUserSubscriptionUpdated({
+    userId,
+    plan,
+  }: Events['user.subscription.activated']) {
+    switch (plan) {
+      case SubscriptionPlan.AI:
+      case SubscriptionPlan.Pro:
+        await this.policy.reconcileOwnedWorkspaces(userId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  @OnEvent('user.subscription.canceled')
+  async onUserSubscriptionCanceled({
+    userId,
+    plan,
+  }: Events['user.subscription.canceled']) {
+    switch (plan) {
+      case SubscriptionPlan.AI:
+      case SubscriptionPlan.Pro: {
+        await this.policy.reconcileOwnedWorkspaces(userId);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  @OnEvent('entitlement.changed')
+  async onEntitlementChanged({
+    targetType,
+    targetId,
+  }: Events['entitlement.changed']) {
+    if (targetType !== 'workspace') {
+      return;
+    }
+
+    const state = await this.quotaState.reconcileWorkspaceQuotaState(targetId);
+    if (state.plan !== 'team' && state.plan !== 'selfhost_team') {
+      return;
+    }
+
+    this.event.emit('workspace.members.allocateSeats', {
+      workspaceId: targetId,
+      quantity: state.seatLimit ?? 0,
+    });
   }
 }

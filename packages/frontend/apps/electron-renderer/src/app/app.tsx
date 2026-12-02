@@ -35,6 +35,10 @@ if (
 
 const cache = createEmotionCache();
 
+const future = {
+  v7_startTransition: true,
+} as const;
+
 export function App() {
   const isOnBattery = useIsOnBattery();
 
@@ -46,14 +50,18 @@ export function App() {
   }, [isOnBattery]);
 
   return (
-    <Suspense fallback={<AppContainer fallback />}>
+    <Suspense>
       <FrameworkRoot framework={frameworkProvider}>
         <CacheProvider value={cache}>
           <I18nProvider>
             <AffineContext store={getCurrentStore()}>
               <DesktopThemeSync />
               <DesktopLanguageSync />
-              <RouterProvider router={router} />
+              <RouterProvider
+                fallbackElement={<AppContainer fallback />}
+                router={router}
+                future={future}
+              />
               {environment.isWindows && (
                 <div style={{ position: 'fixed', right: 0, top: 0, zIndex: 5 }}>
                   <WindowsAppControls />
